@@ -1,0 +1,34 @@
+{% extends "entry/base.html" %}
+{% block body %}
+<h1>🎤 Karaoke</h1>
+<form method="post" class="card">{% csrf_token %}
+{% if current %}
+  <h2>{{ current.team.name }}</h2>
+  {% if current.left %}
+    <h1 id="left">{{ current.left }}</h1>
+    <button class="alt" name="stop">⏹ Song finished early</button>
+  {% else %}
+    <h2>⏰ Time! Judges, give your score</h2>
+    {% for n in numbers %}<button class="{% if n != mine %}alt{% endif %}" name="score" value="{{ n }}">{{ n }}</button>{% endfor %}
+    <p>{{ current.scores|length }} score(s) in · average {{ current.average }}</p>
+    <button name="finish">🏁 All judges done, award points</button>
+  {% endif %}
+{% else %}
+  <h2>Who is next?</h2>
+  {% for t in teams %}<button name="start" value="{{ t.id }}">{{ t.name }}</button>{% empty %}<h2>All teams have performed 🎉</h2>{% endfor %}
+{% endif %}
+</form>
+{% for r in results %}<div class="card">{{ r.team.name }}: <b>{{ r.average }}</b> / 10</div>{% endfor %}
+<a class="btn alt" href="/hub/">🏠 Hub</a>
+{% endblock %}
+{% block script %}<script>
+let first = true;
+new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/").onmessage = () => {
+  if (first) first = false; else location.replace(location.href);
+};
+const box = document.getElementById("left");
+if (box) {
+  let n = Number(box.textContent);
+  setInterval(() => { box.textContent = Math.max(0, --n); if (n === 0) location.replace(location.href); }, 1000);
+}
+</script>{% endblock %}

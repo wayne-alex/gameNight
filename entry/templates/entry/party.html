@@ -1,0 +1,31 @@
+<style>
+  body { background: linear-gradient(130deg,#2b1055,#7b2a8c,#d9376e,#2b1055) !important;
+         background-size: 300% 300% !important; animation: glow 15s ease infinite; color:#fff; }
+  @keyframes glow { 50% { background-position: 100% 100%; } }
+  .balloon { position:fixed; bottom:-20vh; width:6vw; height:7.5vw; min-width:34px; min-height:42px;
+             border-radius:50%; opacity:.8; pointer-events:none; animation: rise 12s linear infinite; }
+  @keyframes rise { to { transform: translateY(-140vh); } }
+  .bit { position:fixed; top:-2vh; width:10px; height:16px; pointer-events:none;
+         animation: fall 3s linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+</style>
+<script>
+const COLORS = ["#ff4d6d", "#ffd23f", "#3bceac", "#4ea8ff"];
+
+[2, 8, 86, 92].forEach((left, i) => {
+  const b = document.createElement("div");
+  b.className = "balloon";
+  b.style.cssText = `left:${left}%;background:${COLORS[i]};animation-delay:${i * 3}s`;
+  document.body.append(b);
+});
+
+function confetti() {
+  for (let i = 0; i < 120; i++) {
+    const c = document.createElement("div");
+    c.className = "bit";
+    c.style.cssText = `left:${Math.random() * 100}%;background:${COLORS[i % 4]};animation-delay:${Math.random()}s`;
+    document.body.append(c);
+    setTimeout(() => c.remove(), 4500);
+  }
+}
+</script>

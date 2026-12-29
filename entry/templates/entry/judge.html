@@ -1,0 +1,13 @@
+{% extends "entry/base.html" %}
+{% block body %}
+<h1>⚖️ Judge</h1>
+<div class="card"><form method="post">{% csrf_token %}<input type="hidden" name="points" value="0">
+<button name="sound" value="correct">✅ Correct</button><button name="sound" value="wrong">❌ Wrong</button><button name="sound" value="buzzer">🔔 Buzzer</button></form></div>
+<div class="grid">{% for t in teams %}
+<form method="post" class="card team" style="--c:{{ t.color }}">{% csrf_token %}<input type="hidden" name="team" value="{{ t.id }}">
+<h2>{{ t.name }}</h2><h1>{{ t.score }}</h1>
+<button name="points" value="10">+10</button><button name="points" value="5">+5</button><button name="points" value="2">+2</button><br>
+<button class="alt" name="points" value="-2">−2</button><button class="alt" name="points" value="-3">−3</button><button class="alt" name="points" value="-5">−5</button>
+</form>{% endfor %}</div>
+<a class="btn alt" href="/hub/">🏠 Hub</a>
+{% endblock %}

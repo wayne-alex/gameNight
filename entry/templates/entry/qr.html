@@ -1,0 +1,8 @@
+{% extends "entry/base.html" %}
+{% block head %}<meta http-equiv="refresh" content="15">{% endblock %}
+{% block body %}
+<h1>🎊 Scan. Join. Play.</h1>
+<img src="data:image/png;base64,{{ qr }}" alt="QR code to join" style="height:52vh;max-width:100%;border-radius:32px;border:10px solid #ffd23f;box-shadow:0 0 60px #ff4da6">
+<p class="card">{{ url }}</p>
+{% for t in teams %}<h2 class="tag" style="--c:{{ t.color }}">{{ t.name }} · {{ t.total }}</h2> {% endfor %}
+{% endblock %}

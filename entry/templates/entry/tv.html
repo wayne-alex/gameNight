@@ -1,0 +1,106 @@
+{% extends "entry/base.html" %}
+{% block body %}
+<h1>&#127880; 31st Game Night</h1>
+<button id="on">&#128266; Turn sound on</button>
+<h1 id="karaoke"></h1>
+<div class="card" id="stagebox" hidden>
+  <h1 id="stage"></h1>
+  <h1 id="time" style="font-size:14vh;color:#ffd23f"></h1>
+</div>
+<div id="board"></div>
+{% endblock %}
+
+{% block script %}<script>
+const $ = id => document.getElementById(id);
+let audio, timer, ktimer;
+
+$("on").onclick = e => { audio = new AudioContext(); e.target.remove(); };
+
+function tone(freq, at, length, type = "sine") {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.value = 0.3;
+  o.connect(g).connect(audio.destination);
+  o.start(t);
+  o.stop(t + length);
+}
+
+const sounds = {
+  correct: () => { tone(660, 0, .15); tone(880, .15, .3); },
+  wrong:   () => tone(150, 0, .6, "sawtooth"),
+  buzzer:  () => tone(220, 0, 1, "square")
+};
+
+function stage(s) {
+  clearInterval(timer);
+  $("stagebox").hidden = false;
+  $("time").textContent = "";
+  $("stage").textContent = [s.game, s.text, s.answer].filter(Boolean).join(" \u2014 ");
+}
+
+function countdown(n) {
+  clearInterval(timer);
+  $("stagebox").hidden = false;
+  $("time").textContent = n;
+  timer = setInterval(() => {
+    $("time").textContent = --n;
+    if (n <= 0) {
+      clearInterval(timer);
+      $("time").textContent = "Time!";
+      sounds.buzzer();
+    }
+  }, 1000);
+}
+
+function karaoke(k) {
+  clearInterval(ktimer);
+  if (!k) { $("karaoke").textContent = ""; return; }
+  let n = k.left;
+  const show = () => {
+    let text;
+    if (n > 0) text = `${n}s`;
+    else if (k.scores.length) text = `${k.scores.join("  ")} | Average ${k.average}${k.done ? " \u2714" : ""}`;
+    else text = "Judges, your scores!";
+    $("karaoke").textContent = `\u{1F3A4} ${k.team}: ${text}`;
+  };
+  show();
+  if (n > 0) ktimer = setInterval(() => {
+    n--;
+    show();
+    if (n === 0) sounds.buzzer();
+    else if (n <= 10) tone(900, 0, .12);
+    if (n <= 0) clearInterval(ktimer);
+  }, 1000);
+}
+
+function board(teams) {
+  const top = teams[0]?.score;
+  $("board").replaceChildren(...teams.map(t => {
+    const row = document.createElement("div");
+    row.className = "card team";
+    row.style.cssText = `--c:${t.color};display:flex;justify-content:space-between;font-size:6vh;padding:1.5vh 4vh;background:linear-gradient(90deg,${t.color}cc,#ffffff14)`;
+    const name = document.createElement("span"), score = document.createElement("b");
+    name.textContent = (top > 0 && t.score === top ? "\u{1F451} " : "") + t.name;
+    score.textContent = t.score;
+    row.append(name, score);
+    return row;
+  }));
+}
+
+function connect() {
+  const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/");
+  ws.onmessage = e => {
+    const data = JSON.parse(e.data);
+    if (data.stage) return stage(data.stage);
+    if (data.timer) return countdown(data.timer);
+    karaoke(data.karaoke);
+    board(data.teams);
+    if (data.sound) sounds[data.sound]?.();
+    if (data.sound === "correct") confetti();
+  };
+  ws.onclose = () => setTimeout(connect, 2000);
+}
+connect();
+</script>{% endblock %}

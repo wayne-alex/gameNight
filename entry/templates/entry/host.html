@@ -1,0 +1,11 @@
+{% extends "entry/base.html" %}
+{% block body %}
+<h1>🎮 Host</h1>
+<form method="post">{% csrf_token %}
+{% for name in games %}<button class="{% if name != game %}alt{% endif %}" name="game" value="{{ name }}">{{ name }}</button>{% endfor %}
+<div class="card"><p>{{ game }} · {{ left }} cards left</p>
+{% if card %}<h1>{{ card.text }}</h1><h2>{{ card.answer }}</h2>{% else %}<h2>Tap “Next card”</h2>{% endif %}</div>
+<button name="action" value="next">🃏 Next card</button><button name="action" value="answer">👀 Show answer</button>
+<button name="action" value="timer">⏱️ Start timer</button><button class="alt" name="action" value="reuse">Reuse cards</button>
+</form><a class="btn alt" href="/hub/">🏠 Hub</a>
+{% endblock %}

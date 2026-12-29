@@ -1,0 +1,23 @@
+{% extends "entry/base.html" %}
+{% block body %}
+<h1>🎉 Party Control Room</h1>
+<div class="card"><h2>🎆 Countdown to 2027</h2><h1 id="clock" style="font-size:14vw"></h1></div>
+<div class="grid">
+<a class="card btn alt" href="/tv/" target="_blank">📺 TV</a>
+<a class="card btn alt" href="/qr/" target="_blank">📱 QR Screen</a>
+<a class="card btn alt" href="/judge/">⚖️ Judge</a>
+<a class="card btn alt" href="/host/">🎮 Host</a>
+<a class="card btn alt" href="/karaoke/">🎤 Karaoke</a>
+<a class="card btn alt" href="/panel/">🛠️ Admin</a>
+</div>
+{% endblock %}
+{% block script %}<script>
+let t = 0;
+function tick(){
+  const s = Math.floor((new Date(2027,0,1) - Date.now()) / 1000);
+  document.getElementById("clock").textContent = s <= 0 ? "Happy New Year!" :
+    [s/3600, s/60%60, s%60].map(v => String(Math.floor(v)).padStart(2,"0")).join(":");
+  if (s <= 10 || t++ % 20 === 0) confetti();
+}
+tick(); setInterval(tick, 1000);
+</script>{% endblock %}

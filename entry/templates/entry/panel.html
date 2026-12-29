@@ -1,0 +1,13 @@
+{% extends "entry/base.html" %}
+{% block body %}
+<h1>🛠️ Admin</h1>
+<form method="post" class="card">{% csrf_token %}
+<button name="action" value="reset_scores" onclick="return confirm('Reset all scores?')">Reset scores</button>
+<button name="action" value="shuffle" onclick="return confirm('Reshuffle all guests?')">🔀 Shuffle teams</button>
+<button class="alt" name="action" value="clear_guests" onclick="return confirm('Delete the whole guest list?')">Clear guests</button></form>
+<div class="grid">{% for t in teams %}<div class="card team" style="--c:{{ t.color }}">
+<h2>{{ t.name }} ({{ t.players.all|length }})</h2>
+<form method="post">{% csrf_token %}<input type="hidden" name="team" value="{{ t.id }}"><input name="name" maxlength="30" required placeholder="New name"><button name="action" value="rename">Rename</button></form>
+{% for p in t.players.all %}<form method="post">{% csrf_token %}<input type="hidden" name="player" value="{{ p.id }}">{{ p.name }} <button class="alt" name="action" value="remove">✕</button></form>{% empty %}<p>No guests yet</p>{% endfor %}
+</div>{% endfor %}</div><a class="btn alt" href="/hub/">🏠 Hub</a>
+{% endblock %}
