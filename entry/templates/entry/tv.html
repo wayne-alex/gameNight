@@ -3,7 +3,14 @@
 {% block head %}<style>
 body{padding:4vh 5vw;text-align:center}.wrap{max-width:none}
 .line{display:flex;justify-content:space-between;align-items:center;font-size:4.5vh;padding:1.6vh 3vw;margin:1.6vh 0;border-left:8px solid var(--c)}
-.line b{font-size:7vh}.line small{font-size:2.4vh;color:var(--gold)}
+.line b{font-size:7vh}[data-view]{animation:in .5s}
+@keyframes in{from{opacity:0;transform:translateY(20px)}}
+#buzz{position:fixed;right:3vw;bottom:3vh;width:min(520px,44vw);z-index:4;text-align:left}
+#buzz div{animation:slide .35s;margin-top:1vh;font-size:3vh;border-left:8px solid var(--c)}#buzz div:first-child{font-size:5.5vh}
+@keyframes slide{from{opacity:0;transform:translateX(80px)}}
+#note{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);font-size:7vh;width:80vw;z-index:6;border-color:var(--gold);animation:in .4s}
+#cover{position:fixed;inset:0;background:#000;z-index:7}
+.bit{position:fixed;top:-20px;width:9px;height:15px;z-index:8;animation:fall 3s linear forwards}@keyframes fall{to{transform:translateY(108vh) rotate(640deg)}}.line small{font-size:2.4vh;color:var(--gold)}
 </style>{% endblock %}
 {% block body %}
 <div class="row" style="justify-content:space-between"><span class="kicker">31st Game Night</span><button id="on">Start sound</button><span class="kicker" id="clock"></span></div>
@@ -12,20 +19,37 @@ body{padding:4vh 5vw;text-align:center}.wrap{max-width:none}
 <div data-view="stage" hidden style="padding-top:8vh"><h1 id="text" style="font-size:8vh"></h1><h2 id="answer" style="font-size:6vh;color:var(--gold)"></h2></div>
 <div data-view="qr" hidden><img src="/qr.png" alt="Scan to join" style="height:62vh;border-radius:20px"><h2>Scan to join</h2></div>
 <div data-view="podium" hidden><h1 style="font-size:6vh">Final results</h1><div id="podium"></div></div>
+<div data-view="roster" hidden><div class="grid-auto" id="roster"></div></div>
+<div data-view="programme" hidden><h1 style="font-size:6vh">Tonight</h1><div id="programme" style="font-size:4.2vh;line-height:1.7"></div></div>
+<div data-view="newyear" hidden><h2>Countdown to 2027</h2><h1 id="ny" style="font-size:22vh"></h1></div>
+<div id="buzz"></div><div id="note" class="surface" hidden></div><div id="cover" hidden></div>
 <h1 id="time" style="font-size:12vh;color:var(--gold)"></h1>
 {% endblock %}
 {% block script %}<script>
 const $=id=>document.getElementById(id);
 let audio,timer,card=null;
 $("on").onclick=e=>{audio=new AudioContext();document.documentElement.requestFullscreen?.();e.target.style.visibility="hidden"};
-function tone(f,at,len,type="sine"){if(!audio)return;const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+at;
+function tone(f,at,len,type="sine"){if(!audio||muted)return;const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+at;
  o.type=type;o.frequency.value=f;g.gain.value=.25;o.connect(g).connect(audio.destination);o.start(t);o.stop(t+len)}
 const sounds={correct:()=>{tone(660,0,.15);tone(880,.15,.3)},wrong:()=>tone(140,0,.6,"sawtooth"),buzzer:()=>tone(220,0,1,"square")};
 const prizes=["Cake","Sodas and sweets","Serves the drinks","Song and dance"];
-function rows(el,teams,final){el.replaceChildren(...teams.map(t=>{
- const rank=teams.filter(x=>x.score>t.score).length,d=document.createElement("div"),n=document.createElement("span"),s=document.createElement("b");
- d.className="surface line";d.style.setProperty("--c",t.color);n.textContent=`${rank+1}. ${t.name}`;s.textContent=t.score;d.append(n);
- if(final){const p=document.createElement("small");p.textContent=prizes[rank]||"";d.append(p)}d.append(s);return d}))}
+const made=new Map();
+function rows(el,teams,final){
+ const old=new Map([...el.children].map(c=>[c.dataset.id,c.getBoundingClientRect().top]));
+ el.replaceChildren(...teams.map(t=>{
+  const rank=teams.filter(x=>x.score>t.score).length,key=el.id+t.id;
+  let d=made.get(key);
+  if(!d){d=document.createElement("div");d.className="surface line";d.dataset.id=t.id;d.append(document.createElement("span"),document.createElement("small"),document.createElement("b"));made.set(key,d);d.lastChild.textContent=t.score}
+  d.style.setProperty("--c",t.color);d.children[0].textContent=`${rank+1}. ${t.name}`;d.children[1].textContent=final?prizes[rank]||"":"";
+  const s=d.children[2],from=+s.textContent;
+  if(from!==t.score){const start=performance.now(),step=n=>{const k=Math.max(0,Math.min(1,(n-start)/700));s.textContent=Math.round(from+(t.score-from)*k);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
+  return d}));
+ [...el.children].forEach(c=>{const y=old.get(c.dataset.id),dy=y-c.getBoundingClientRect().top;if(dy)c.animate([{transform:`translateY(${dy}px)`},{transform:"none"}],{duration:600,easing:"ease"})})}
+function confetti(){for(let i=0;i<120;i++){const c=document.createElement("i");c.className="bit";c.style.cssText=`left:${Math.random()*100}%;background:${["#d8b56a","#f2f1ee","#7aa2f7","#e27d7d"][i%4]};animation-delay:${Math.random()}s`;document.body.append(c);setTimeout(()=>c.remove(),4500)}}
+function el(tag,text){const e=document.createElement(tag);e.textContent=text;return e}
+let muted=false,mode=null,buzzed=0;
+setInterval(()=>{const s=Math.max(0,Math.floor((new Date(2027,0,1)-Date.now())/1000));
+ $("ny").textContent=s?[s/3600,s/60%60,s%60].map(v=>String(Math.floor(v)).padStart(2,"0")).join(":"):"Happy New Year"},500);
 setInterval(()=>$("clock").textContent=new Date().toLocaleTimeString("en-GB"),1000);
 function stop(){clearInterval(timer);$("time").textContent=""}
 function connect(){const ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws/");
@@ -35,8 +59,18 @@ function connect(){const ws=new WebSocket((location.protocol==="https:"?"wss://"
   $("upnext").textContent=d.now?`Now: ${d.now}`+(d.next?`   ·   Up next: ${d.next}`:""):"";
   $("text").textContent=d.stage?.text||d.now;$("answer").textContent=d.stage?.answer||"";
   rows($("board"),d.teams);rows($("podium"),d.teams,true);
+  if(d.timer===0)stop();
   if(d.timer){stop();let n=d.timer;$("time").textContent=n;timer=setInterval(()=>{$("time").textContent=--n;
    if(n<=0){clearInterval(timer);$("time").textContent="Time!";sounds.buzzer()}else if(n<=5)tone(900,0,.1)},1000)}
+  muted=d.mute;
+  const list=d.buzz.list;if(list.length>buzzed){tone(520,0,.12,"square");tone(780,.12,.25,"square")}buzzed=list.length;
+  while($("buzz").children.length>list.length)$("buzz").lastChild.remove();
+  list.forEach((x,i)=>{let r=$("buzz").children[i];if(!r){r=el("div","");r.className="surface";$("buzz").append(r)}r.style.setProperty("--c",x.color);r.textContent=`${i+1}. ${x.team} · ${x.player}`});
+  $("note").hidden=!d.message;$("note").textContent=d.message;$("cover").hidden=d.mode!=="blank";
+  $("roster").replaceChildren(...d.teams.map(t=>{const c=el("div","");c.className="surface";c.style.borderTop="6px solid "+t.color;c.append(el("h2",t.name),...t.members.map(m=>el("p",m)));return c}));
+  $("programme").replaceChildren(...d.games.map(g=>{const p=el("div",g);if(g===d.now)p.style.color="var(--gold)";return p}));
+  if(d.mode==="podium"&&mode&&mode!=="podium"){confetti();[523,659,784,1047].forEach((f,i)=>tone(f,i*.18,.4))}mode=d.mode;
+  if(d.confetti)confetti();
   if(d.sound)sounds[d.sound]?.()};
  ws.onclose=()=>setTimeout(connect,2000)}
 connect();

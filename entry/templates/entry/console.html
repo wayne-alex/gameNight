@@ -12,7 +12,11 @@ body{padding-bottom:90px}
 {% block body %}
 <div class="row" style="justify-content:space-between;margin-bottom:12px"><a class="btn" href="/hub/"><svg><use href="#home"/></svg></a><span class="muted" id="msg">Ready</span><button data-a="undo">↶ Undo</button></div>
 <div class="cols">
-<section class="stack" data-tab="score"><div id="teams"></div>
+<section class="stack" data-tab="score">
+<div class="surface stack"><div class="row" style="justify-content:space-between"><span class="kicker" id="bstate">Buzzer closed</span><span class="muted" id="guests"></span></div>
+<div class="row"><button class="on" data-a="open">Open buzzer</button><button data-a="clear">Clear</button><button data-a="sudden">Sudden death</button></div>
+<div id="blist" class="stack"></div><div class="row"><button id="right">✓ Right</button><button data-a="miss">✕ Next team</button></div></div>
+<div id="teams"></div>
 <div class="row"><button data-a="sound" data-sound="correct">✓ Right</button><button data-a="sound" data-sound="wrong">✕ Wrong</button><button data-a="sound" data-sound="buzzer">● Buzz</button></div>
 <details class="surface"><summary>History</summary><div id="history"></div></details></section>
 <section class="stack" data-tab="cards" hidden>
@@ -20,7 +24,13 @@ body{padding-bottom:90px}
 <div class="surface"><h2 id="text">{{ card.text|default:"Tap Next" }}</h2><p class="kicker" id="answer">{{ card.answer }}</p></div>
 <div class="row"><button class="on" data-a="next">Next</button><button data-a="answer">Reveal</button><button data-a="timer">⏱ Timer</button></div></section>
 <section class="stack" data-tab="tv" hidden><div class="kicker">TV shows</div>
-<button data-a="mode" data-mode="board">Scoreboard</button><button data-a="mode" data-mode="stage">Card</button><button data-a="mode" data-mode="qr">Join QR</button><button data-a="mode" data-mode="podium">Final podium</button></section>
+<button data-a="mode" data-mode="board">Scoreboard</button><button data-a="mode" data-mode="stage">Card</button><button data-a="mode" data-mode="qr">Join QR</button><button data-a="mode" data-mode="podium">Final podium</button>
+<button data-a="mode" data-mode="roster">Team lists</button><button data-a="mode" data-mode="programme">Programme</button>
+<button data-a="mode" data-mode="newyear">New Year countdown</button><button data-a="mode" data-mode="blank">Blank screen</button>
+<div class="kicker">Announcement</div><input id="note" maxlength="120" placeholder="e.g. Supper is ready">
+<div class="row"><button id="say">Show</button><button data-a="message" data-text="">Hide</button></div>
+<div class="kicker">Timer and effects</div><div class="row"><button data-a="timer" data-seconds="10">10s</button><button data-a="timer" data-seconds="30">30s</button><button data-a="timer" data-seconds="60">60s</button><button data-a="stop">Stop</button></div>
+<div class="row"><button data-a="confetti">Confetti</button><button data-a="mute" id="mute">Mute TV</button></div></section>
 </div>
 <div id="sheet" hidden><h2 id="who"></h2><div class="pts" id="pts"></div><button id="close" style="width:100%">Cancel</button></div>
 <nav><button class="on" data-go="score"><svg><use href="#score"/></svg></button><button data-go="cards"><svg><use href="#cards"/></svg></button><button data-go="tv"><svg><use href="#tv"/></svg></button></nav>
@@ -42,8 +52,14 @@ document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{
  document.querySelectorAll("[data-go]").forEach(x=>x.className=x===b?"on":"")});
 [10,5,2,-2,-3,-5].forEach(p=>{const b=document.createElement("button");b.textContent=(p>0?"+":"")+p;
  b.onclick=()=>{$("sheet").hidden=true;act({action:"score",team:team.id,points:p})};$("pts").append(b)});
+$("say").onclick=()=>act({action:"message",text:$("note").value});
+let first;
+$("right").onclick=()=>{if(!first)return;team={id:first.team_id};$("who").textContent=first.team;$("sheet").style.setProperty("--c",first.color);$("sheet").hidden=false};
 $("close").onclick=()=>$("sheet").hidden=true;
 function draw(d){
+ first=d.buzz.list[0];$("bstate").textContent=d.buzz.open?(d.buzz.only?"Sudden death open":"Buzzer open"):"Buzzer closed";
+ $("guests").textContent=d.guests+" guests";$("mute").textContent=d.mute?"Unmute TV":"Mute TV";
+ $("blist").replaceChildren(...d.buzz.list.map((x,i)=>{const p=document.createElement("div");p.className="surface";p.style.borderLeft="6px solid "+x.color;p.textContent=`${i+1}. ${x.team} · ${x.player}`;return p}));
  $("teams").replaceChildren(...[...d.teams].sort((a,b)=>a.id-b.id).map(t=>{const b=document.createElement("button"),n=document.createElement("span"),s=document.createElement("b");
   b.style.setProperty("--c",t.color);n.textContent=t.name;s.textContent=t.score;b.append(n,s);
   b.onclick=()=>{team=t;$("who").textContent=t.name;$("sheet").style.setProperty("--c",t.color);$("sheet").hidden=false};return b}));

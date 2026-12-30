@@ -6,6 +6,7 @@ from entry import views
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("", views.join, name="join"),
+    path("buzz/", views.buzz, name="buzz"),
     path("another/", views.another, name="another"),
     path("qr/", views.qr_screen, name="qr"),
     path("qr.png", views.qr_png, name="qr_png"),

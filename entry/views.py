@@ -1,6 +1,7 @@
 import base64
 import io
 import random
+import threading
 
 import qrcode
 from django.contrib.admin.views.decorators import staff_member_required
@@ -64,6 +65,32 @@ def another(request):
     return redirect("join")
 
 
+LOCK = threading.Lock()
+
+
+def buzz(request):
+    player = Player.objects.select_related("team").filter(id=request.session.get("player_id")).first()
+    if request.method != "POST" or not player:
+        return JsonResponse({"msg": "Join first"}, status=403)
+    with LOCK:
+        b = live.buzz()
+        if live.get(f"early:{player.id}"):
+            return JsonResponse({"msg": "Locked. Wait a moment."})
+        if not b["open"]:
+            live.put(f"early:{player.id}", True)
+            live.cache.touch(f"gn:early:{player.id}", 3)
+            return JsonResponse({"msg": "Too early! Locked for 3 seconds."})
+        team = player.team
+        if b["only"] and team.id not in b["only"]:
+            return JsonResponse({"msg": "Sudden death: your team is not in it."})
+        if team.id in b["tried"] or any(x["team_id"] == team.id for x in b["list"]):
+            return JsonResponse({"msg": "Your team has already buzzed."})
+        b["list"].append({"team_id": team.id, "team": team.name, "color": team.color, "player": player.name})
+        live.put("buzz", b)
+    live.broadcast()
+    return JsonResponse({"msg": "Buzzed!"})
+
+
 def tv(request):
     return render(request, "entry/tv.html")
 
@@ -84,6 +111,8 @@ def console(request):
 
     action = request.POST.get("action")
     extra, msg = {}, "Done"
+    if action in ("score", "next", "game"):
+        live.put("buzz", None)
 
     if action == "score":
         team = get_object_or_404(Team, id=request.POST.get("team"))
@@ -101,6 +130,29 @@ def console(request):
                 last.delete()
             else:
                 msg = "Nothing to undo"
+    elif action in ("open", "sudden"):
+        only = None
+        if action == "sudden":
+            top = Team.objects.order_by("-score").values_list("score", flat=True).first()
+            only = list(Team.objects.filter(score=top).values_list("id", flat=True))
+        live.put("buzz", {"open": True, "list": [], "tried": [], "only": only})
+    elif action == "clear":
+        live.put("buzz", None)
+    elif action == "miss":
+        with LOCK:
+            b = live.buzz()
+            if b["list"]:
+                b["tried"].append(b["list"].pop(0)["team_id"])
+                live.put("buzz", b)
+                extra["sound"] = "wrong"
+    elif action == "message":
+        live.put("message", request.POST.get("text", "").strip()[:120])
+    elif action == "mute":
+        live.put("mute", not live.get("mute", False))
+    elif action == "confetti":
+        extra["confetti"] = True
+    elif action == "stop":
+        extra["timer"] = 0
     elif action == "sound":
         extra["sound"] = request.POST.get("sound")
     elif action == "mode":
@@ -127,7 +179,7 @@ def console(request):
         live.put("stage", {"id": card.id, "text": card.text, "answer": card.answer})
         live.put("mode", "stage")
     elif action == "timer" and game:
-        extra["timer"] = game.duration
+        extra["timer"] = int(request.POST.get("seconds") or game.duration)
 
     live.broadcast(**extra)
     return JsonResponse({"msg": msg, "game": game.id if game else None,

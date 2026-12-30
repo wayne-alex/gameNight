@@ -19,6 +19,10 @@
     </div>
 
     <div class="card" style="text-align:center">
+      <button type="button" id="buzz" style="width:min(70vw,260px);aspect-ratio:1;border-radius:50%;font-size:2.4rem;background:#c0392b;border:10px solid #7d241b">BUZZ</button>
+      <p id="bmsg" class="muted" style="margin-top:12px">Wait for the judge</p>
+    </div>
+    <div class="card" style="text-align:center">
       <div class="eyebrow">Countdown to 2027</div>
       <h1 class="num" id="count" style="margin-top:6px">--:--:--</h1>
     </div>
@@ -67,5 +71,14 @@ if (el) {
   };
   tick(); setInterval(tick, 1000);
 }
+</script>
+<script>
+const btn=document.getElementById("buzz");
+if(btn){const msg=document.getElementById("bmsg"),me="{{ player.name|escapejs }}";
+ btn.onclick=async()=>{navigator.vibrate?.(120);btn.animate([{transform:"scale(.9)"},{transform:"scale(1)"}],200);
+  try{const r=await fetch("/buzz/",{method:"POST",headers:{"X-CSRFToken":document.querySelector("[name=csrfmiddlewaretoken]").value}});msg.textContent=(await r.json()).msg}catch(e){msg.textContent="No connection. Refresh."}};
+ const connect=()=>{const ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws/");
+  ws.onmessage=e=>{const b=JSON.parse(e.data).buzz,n=b.list.findIndex(x=>x.player===me);
+   msg.textContent=n>=0?`You are number ${n+1}`:b.open?"Buzzer open!":"Wait for the judge"};ws.onclose=()=>setTimeout(connect,2000)};connect()}
 </script>
 {% endblock %}
