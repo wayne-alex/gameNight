@@ -1,103 +1,28 @@
 {% extends "entry/base.html" %}
-{% block title %}Admin Panel · 31st Game Night{% endblock %}
+{% block title %}Admin{% endblock %}
 {% block body %}
-<div class="nav">
-  <div>
-    <div class="kicker">Configuration</div>
-    <h1 style="font-size:1.65rem">Admin Panel</h1>
-  </div>
-  <div class="nav-links">
-    <a class="btn subtle btn-sm" href="/judge/">Judge &amp; Host</a>
-    <a class="btn ghost btn-sm" href="/hub/">Hub</a>
-  </div>
-</div>
+<div class="row" style="justify-content:space-between"><a class="btn" href="/hub/"><svg><use href="#home"/></svg></a><h2>Admin</h2><a class="btn" href="/judge/"><svg><use href="#score"/></svg></a></div>
+<div class="row" style="margin:14px 0"><button data-go="guests">Guests</button><button data-go="teams">Teams</button><button data-go="games">Games</button></div>
 
-<div class="stack">
-  <!-- Global Reset Controls -->
-  <form method="post" class="surface" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
-    {% csrf_token %}
-    <button name="action" value="shuffle" class="subtle" onclick="return confirm('Reshuffle all guests?')">Shuffle Teams</button>
-    <button name="action" value="reset_scores" class="danger" onclick="return confirm('Reset all scores and karaoke history?')">Reset Scores</button>
-    <button name="action" value="clear_guests" class="danger" onclick="return confirm('Delete all guests?')">Clear Guests</button>
-  </form>
+<section class="stack" data-tab="guests">
+<form method="post" class="row">{% csrf_token %}<button name="action" value="shuffle" onclick="return confirm('Shuffle all guests?')">Shuffle</button><button name="action" value="reset_scores" onclick="return confirm('Reset scores and history?')">Reset scores</button><button name="action" value="clear_guests" onclick="return confirm('Delete all guests?')">Clear guests</button></form>
+<div class="grid-auto">{% for p in players %}<form method="post" class="surface row" style="padding:10px">{% csrf_token %}<input type="hidden" name="player" value="{{ p.id }}"><input type="hidden" name="action" value="move">
+<span style="flex:1">{{ p.name }}</span><select name="team" onchange="this.form.requestSubmit()">{% for t in teams %}<option value="{{ t.id }}" {% if t.id == p.team_id %}selected{% endif %}>{{ t.name }}</option>{% endfor %}</select>
+<button name="action" value="remove">✕</button></form>{% empty %}<p class="muted">No guests yet.</p>{% endfor %}</div></section>
 
-  <!-- Games & Question Decks -->
-  <div class="grid-auto">
-    <form method="post" class="surface stack">
-      {% csrf_token %}
-      <div class="kicker">Add New Game</div>
-      <input name="name" required placeholder="Game title (e.g. Movie Quotes)">
-      <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center">
-        <input type="number" name="duration" value="30" min="5" max="600" placeholder="Seconds">
-        <label style="display:flex;gap:6px;align-items:center;white-space:nowrap" class="muted">
-          <input type="checkbox" name="secret" style="width:auto"> Secret TV
-        </label>
-      </div>
-      <button name="action" value="add_game">Create Game</button>
-    </form>
+<section class="grid-auto" data-tab="teams">{% for t in teams %}<form method="post" class="surface row">{% csrf_token %}<input type="hidden" name="team" value="{{ t.id }}">
+<input type="color" name="color" value="{{ t.color }}"><input name="name" value="{{ t.name }}" maxlength="30" required style="flex:1"><button name="action" value="team">Save</button><span class="muted">{{ t.players.all|length }} players · {{ t.score }} pts</span></form>{% endfor %}</section>
 
-    <form method="post" class="surface stack">
-      {% csrf_token %}
-      <div class="kicker">Bulk Import Cards</div>
-      <select name="game">
-        {% for g in games %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
-      </select>
-      <textarea name="cards" rows="4" placeholder="One per line: Question | Optional Answer"></textarea>
-      <button name="action" value="add_cards">Import Cards</button>
-    </form>
-  </div>
-
-  <div class="grid-auto">
-    {% for g in games %}
-      <div class="surface stack">
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <h3>{{ g.name }}</h3>
-          <span class="mono muted">{{ g.duration }}s · {{ g.left_cards }}/{{ g.total_cards }}</span>
-        </div>
-        <form method="post" style="display:flex;gap:8px">
-          {% csrf_token %}
-          <input type="hidden" name="game" value="{{ g.id }}">
-          <button name="action" value="reset_game_cards" class="subtle btn-sm">Reset Deck</button>
-          <button name="action" value="delete_game" class="danger btn-sm" onclick="return confirm('Delete {{ g.name }}?')">Delete</button>
-        </form>
-      </div>
-    {% endfor %}
-  </div>
-
-  <!-- Teams & Players -->
-  <div class="grid-auto">
-    {% for t in teams %}
-      <div class="surface stack" style="border-left:4px solid {{ t.color }}">
-        <form method="post" class="stack" style="gap:8px">
-          {% csrf_token %}
-          <input type="hidden" name="team" value="{{ t.id }}">
-          <div style="display:flex;gap:8px">
-            <input name="name" value="{{ t.name }}" maxlength="30" required>
-            <input type="color" name="color" value="{{ t.color }}" style="width:54px;padding:4px">
-          </div>
-          <button name="action" value="update_team" class="subtle btn-sm">Save Team</button>
-        </form>
-        <div class="muted" style="font-size:0.85rem">{{ t.players.count }} players · <span class="mono">{{ t.score }}</span> pts</div>
-        {% for p in t.players.all %}
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.92rem">
-            <span>{{ p.name }}</span>
-            <form method="post" style="display:flex;gap:4px">
-              {% csrf_token %}
-              <input type="hidden" name="player" value="{{ p.id }}">
-              <select name="team" onchange="this.form.submit()" style="padding:4px 8px;font-size:0.8rem;width:auto">
-                {% for other in teams %}
-                  <option value="{{ other.id }}" {% if other.id == t.id %}selected{% endif %}>{{ other.name }}</option>
-                {% endfor %}
-              </select>
-              <input type="hidden" name="action" value="move_player">
-              <button name="action" value="remove_player" class="danger btn-sm">✕</button>
-            </form>
-          </div>
-        {% empty %}
-          <p class="muted" style="font-size:0.88rem">No guests assigned.</p>
-        {% endfor %}
-      </div>
-    {% endfor %}
-  </div>
-</div>
+<section class="stack" data-tab="games"><div class="grid-auto">
+<form method="post" class="surface stack">{% csrf_token %}<h3>New game</h3><input name="name" required placeholder="Name"><input type="number" name="duration" value="30" min="5"><label><input type="checkbox" name="secret"> Hide card on TV</label><button name="action" value="add_game">Add</button></form>
+<form method="post" class="surface stack">{% csrf_token %}<h3>Add cards</h3><select name="game">{% for g in games %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}</select><textarea name="cards" rows="4" placeholder="Question | Answer"></textarea><button name="action" value="add_cards">Import</button></form>
+{% for g in games %}<form method="post" class="surface row">{% csrf_token %}<input type="hidden" name="game" value="{{ g.id }}"><span style="flex:1">{{ g.name }} <span class="muted">{{ g.left }}/{{ g.total }}</span></span><button name="action" value="reset_deck">↻</button><button name="action" value="delete_game" onclick="return confirm('Delete this game and its cards?')">✕</button></form>{% endfor %}
+</div></section>
 {% endblock %}
+{% block script %}<script>
+function show(){const tab=location.hash.slice(1)||"guests";
+ document.querySelectorAll("[data-tab]").forEach(s=>s.hidden=s.dataset.tab!==tab);
+ document.querySelectorAll("[data-go]").forEach(b=>b.className=b.dataset.go===tab?"on":"")}
+document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{location.hash=b.dataset.go});
+addEventListener("hashchange",show);show();
+</script>{% endblock %}
