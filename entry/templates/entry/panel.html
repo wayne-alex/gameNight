@@ -4,6 +4,7 @@
 <div class="row" style="justify-content:space-between"><a class="btn" href="/hub/"><svg><use href="#home"/></svg></a><h2>Admin</h2><a class="btn" href="/judge/"><svg><use href="#score"/></svg></a></div>
 <div class="row" style="margin:14px 0"><button data-go="guests">Guests</button><button data-go="teams">Teams</button><button data-go="games">Games</button></div>
 
+<a class="btn" href="/export/" style="margin-bottom:12px">⬇ Download results</a>
 <section class="stack" data-tab="guests">
 <form method="post" class="row">{% csrf_token %}<button name="action" value="shuffle" onclick="return confirm('Shuffle all guests?')">Shuffle</button><button name="action" value="reset_scores" onclick="return confirm('Reset scores and history?')">Reset scores</button><button name="action" value="clear_guests" onclick="return confirm('Delete all guests?')">Clear guests</button></form>
 <div class="grid-auto">{% for p in players %}<form method="post" class="surface row" style="padding:10px">{% csrf_token %}<input type="hidden" name="player" value="{{ p.id }}"><input type="hidden" name="action" value="move">

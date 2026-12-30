@@ -1,10 +1,14 @@
+import math
+import time
+from collections import Counter
+
 from asgiref.sync import async_to_sync
 from channels.db import database_sync_to_async
 from channels.generic.websocket import AsyncJsonWebsocketConsumer
 from channels.layers import get_channel_layer
 from django.core.cache import cache
 
-from .models import Game, Player, ScoreEvent, Team
+from .models import AWARDS, Game, Player, ScoreEvent, Team, Vote, Wish
 
 TTL = 60 * 60 * 24
 
@@ -14,11 +18,21 @@ def put(key, value):
 
 
 def get(key, default=None):
-    return cache.get("gn:" + key, default)
+    value = cache.get("gn:" + key)
+    return default if value is None else value
 
 
 def buzz():
     return get("buzz") or {"open": False, "list": [], "tried": [], "only": None}
+
+
+def awards():
+    out = []
+    for key, title in AWARDS.items():
+        tally = Counter(v.choice.name for v in Vote.objects.filter(category=key).select_related("choice"))
+        top = max(tally.values(), default=0)
+        out.append({"title": title, "names": [n for n, c in tally.items() if c == top], "votes": top})
+    return out
 
 
 def state():
@@ -33,6 +47,15 @@ def state():
         "games": [g.name for g in games],
         "message": get("message", ""),
         "mute": get("mute", False),
+        "double": get("double", False),
+        "voting": get("voting", False),
+        "votes": Vote.objects.count(),
+        "awards": awards() if get("mode") == "awards" else [],
+        "pick": get("pick"),
+        "tid": get("timer"),
+        "left": max(0, math.ceil((get("timer") or 0) - time.time())),
+        "wishes": [f"{w.text} ({w.player.name})" for w in Wish.objects.filter(approved=True).select_related("player").order_by("-id")[:15]],
+        "pending": Wish.objects.filter(approved=False).count(),
         "stage": get("stage"),
         "mode": get("mode", "board"),
         "now": games[i].name if i is not None else "",

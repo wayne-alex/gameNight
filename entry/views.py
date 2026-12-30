@@ -1,4 +1,6 @@
 import base64
+import csv
+import time
 import io
 import random
 import threading
@@ -13,7 +15,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from . import live
-from .models import Card, Game, Player, ScoreEvent, Team
+from .models import AWARDS, Card, Game, Player, ScoreEvent, Team, Vote, Wish
 
 
 def _join_url(request):
@@ -91,6 +93,49 @@ def buzz(request):
     return JsonResponse({"msg": "Buzzed!"})
 
 
+def guest(request):
+    player = Player.objects.filter(id=request.session.get("player_id")).first()
+    if request.method != "POST" or not player:
+        return JsonResponse({"msg": "Join first"}, status=403)
+    p = request.POST
+    if p.get("kind") == "wish":
+        text = p.get("text", "").strip()[:140]
+        if not text:
+            return JsonResponse({"msg": "Type a wish first"})
+        if Wish.objects.filter(player=player).count() >= 3:
+            return JsonResponse({"msg": "Three wishes is the limit"})
+        Wish.objects.create(player=player, text=text)
+        msg = "Sent for approval"
+    else:
+        choice = Player.objects.filter(name=p.get("name")).first()
+        if not live.get("voting"):
+            return JsonResponse({"msg": "Voting is closed"})
+        if p.get("category") not in AWARDS or not choice or choice == player:
+            return JsonResponse({"msg": "Pick another guest"})
+        Vote.objects.update_or_create(voter=player, category=p["category"], defaults={"choice": choice})
+        msg = "Vote saved"
+    live.broadcast()
+    return JsonResponse({"msg": msg})
+
+
+@staff_member_required
+def export(request):
+    response = HttpResponse(content_type="text/csv; charset=utf-8")
+    response["Content-Disposition"] = 'attachment; filename="game-night-results.csv"'
+    response.write("\ufeff")
+    out = csv.writer(response)
+
+    def row(*cells):  # stop guest text running as a spreadsheet formula
+        out.writerow(["'" + c if isinstance(c, str) and c[:1] in "=+-@" else c for c in cells])
+
+    row("FINAL SCORES"); [row(t.name, t.score) for t in Team.objects.order_by("-score")]
+    row(); row("GUESTS", "TEAM"); [row(p.name, p.team.name) for p in Player.objects.select_related("team").order_by("team__name", "name")]
+    row(); row("AWARDS", "WINNER", "VOTES"); [row(a["title"], " & ".join(a["names"]), a["votes"]) for a in live.awards()]
+    row(); row("SCORE HISTORY"); [row(e.team.name, e.points, e.game) for e in ScoreEvent.objects.select_related("team").order_by("id")]
+    row(); row("WISHES"); [row(w.player.name, w.text) for w in Wish.objects.filter(approved=True).select_related("player")]
+    return response
+
+
 def tv(request):
     return render(request, "entry/tv.html")
 
@@ -113,10 +158,16 @@ def console(request):
     extra, msg = {}, "Done"
     if action in ("score", "next", "game"):
         live.put("buzz", None)
+    if action in ("next", "game"):
+        live.put("timer", None)
+    if action == "wishes":
+        return JsonResponse({"wishes": list(Wish.objects.filter(approved=False).values("id", "text", "player__name"))})
 
     if action == "score":
         team = get_object_or_404(Team, id=request.POST.get("team"))
         points = int(request.POST.get("points"))
+        if points > 0 and live.get("double"):
+            points *= 2
         with transaction.atomic():
             Team.objects.filter(id=team.id).update(score=F("score") + points)
             ScoreEvent.objects.create(team=team, points=points, game=game.name if game else "")
@@ -152,7 +203,7 @@ def console(request):
     elif action == "confetti":
         extra["confetti"] = True
     elif action == "stop":
-        extra["timer"] = 0
+        live.put("timer", None)
     elif action == "sound":
         extra["sound"] = request.POST.get("sound")
     elif action == "mode":
@@ -179,8 +230,32 @@ def console(request):
         live.put("stage", {"id": card.id, "text": card.text, "answer": card.answer})
         live.put("mode", "stage")
     elif action == "timer" and game:
-        extra["timer"] = int(request.POST.get("seconds") or game.duration)
-
+        try:
+            seconds = int(request.POST.get("seconds") or game.duration)
+        except ValueError:
+            seconds = game.duration
+        live.put("timer", time.time() + max(1, min(3600, seconds)))
+    elif action in ("double", "voting"):
+        live.put(action, not live.get(action, False))
+    elif action in ("approve", "reject"):
+        wish = Wish.objects.filter(id=request.POST.get("id"))
+        wish.update(approved=True) if action == "approve" else wish.delete()
+    elif action == "pick":
+        team = get_object_or_404(Team, id=request.POST.get("id"))
+        names = list(team.players.values_list("name", flat=True))
+        done = live.get(f"picked:{team.id}", [])
+        pool = [n for n in names if n not in done]
+        if not pool:
+            done, pool = [], names
+        if pool:
+            name = random.choice(pool)
+            live.put(f"picked:{team.id}", done + [name])
+            live.put("pick", {"name": name, "team": team.name, "color": team.color})
+            msg = f"Picked {name}"
+        else:
+            msg = "No guests in that team"
+    elif action == "unpick":
+        live.put("pick", None)
     live.broadcast(**extra)
     return JsonResponse({"msg": msg, "game": game.id if game else None,
                          "card": {"text": card.text, "answer": card.answer} if card else None})
@@ -200,6 +275,10 @@ def panel(request):
         elif action == "reset_scores":
             Team.objects.update(score=0)
             ScoreEvent.objects.all().delete()
+            Vote.objects.all().delete()
+            Wish.objects.all().delete()
+            for key in ["double", "voting", "timer", "pick", "buzz"] + [f"picked:{t.id}" for t in Team.objects.all()]:
+                live.put(key, None)
             live.put("stage", None)
             live.put("mode", "board")
         elif action == "clear_guests":

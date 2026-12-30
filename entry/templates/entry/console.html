@@ -16,6 +16,7 @@ body{padding-bottom:90px}
 <div class="surface stack"><div class="row" style="justify-content:space-between"><span class="kicker" id="bstate">Buzzer closed</span><span class="muted" id="guests"></span></div>
 <div class="row"><button class="on" data-a="open">Open buzzer</button><button data-a="clear">Clear</button><button data-a="sudden">Sudden death</button></div>
 <div id="blist" class="stack"></div><div class="row"><button id="right">✓ Right</button><button data-a="miss">✕ Next team</button></div></div>
+<button data-a="double" id="double">Double points: off</button>
 <div id="teams"></div>
 <div class="row"><button data-a="sound" data-sound="correct">✓ Right</button><button data-a="sound" data-sound="wrong">✕ Wrong</button><button data-a="sound" data-sound="buzzer">● Buzz</button></div>
 <details class="surface"><summary>History</summary><div id="history"></div></details></section>
@@ -30,6 +31,10 @@ body{padding-bottom:90px}
 <div class="kicker">Announcement</div><input id="note" maxlength="120" placeholder="e.g. Supper is ready">
 <div class="row"><button id="say">Show</button><button data-a="message" data-text="">Hide</button></div>
 <div class="kicker">Timer and effects</div><div class="row"><button data-a="timer" data-seconds="10">10s</button><button data-a="timer" data-seconds="30">30s</button><button data-a="timer" data-seconds="60">60s</button><button data-a="stop">Stop</button></div>
+<div class="row"><input id="secs" type="number" min="1" max="3600" placeholder="Seconds" style="width:110px"><button id="custom">Start</button></div>
+<div class="kicker">Random picker</div><div class="row" id="pickers"></div><button data-a="unpick">Hide name</button>
+<div class="kicker">Awards</div><button data-a="voting" id="voting">Open voting</button><button data-a="mode" data-mode="awards">Show winners</button>
+<div class="kicker">Wishes to approve</div><div id="wishes" class="stack"></div>
 <div class="row"><button data-a="confetti">Confetti</button><button data-a="mute" id="mute">Mute TV</button></div></section>
 </div>
 <div id="sheet" hidden><h2 id="who"></h2><div class="pts" id="pts"></div><button id="close" style="width:100%">Cancel</button></div>
@@ -46,7 +51,12 @@ async function act(data){if(busy)return;busy=true;$("msg").textContent="…";
   document.querySelectorAll("[data-a=game]").forEach(b=>b.className=b.dataset.id==d.game?"on":"")}
  catch(e){$("msg").textContent="Failed. Check history, then refresh."}
  busy=false}
-document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const {a,...rest}=b.dataset;act({action:a,...rest})});
+document.addEventListener("click",e=>{const b=e.target.closest("[data-a]");if(b){const {a,...rest}=b.dataset;act({action:a,...rest})}});
+$("custom").onclick=()=>{const s=$("secs").value;if(s>0)act({action:"timer",seconds:s})};
+let pending=-1;
+async function loadWishes(){const r=await fetch("/judge/",{method:"POST",headers:{"X-CSRFToken":token},body:new URLSearchParams({action:"wishes"})});
+ $("wishes").replaceChildren(...(await r.json()).wishes.map(w=>{const d=document.createElement("div"),t=document.createElement("p");d.className="surface";t.textContent=`${w.text} (${w.player__name})`;d.append(t);
+  [["approve","✓ Approve"],["reject","✕ Reject"]].forEach(([a,l])=>{const b=document.createElement("button");b.textContent=l;b.dataset.a=a;b.dataset.id=w.id;d.append(b)});return d}))}
 document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>{
  document.querySelectorAll("[data-tab]").forEach(s=>s.hidden=s.dataset.tab!==b.dataset.go);
  document.querySelectorAll("[data-go]").forEach(x=>x.className=x===b?"on":"")});
@@ -57,6 +67,10 @@ let first;
 $("right").onclick=()=>{if(!first)return;team={id:first.team_id};$("who").textContent=first.team;$("sheet").style.setProperty("--c",first.color);$("sheet").hidden=false};
 $("close").onclick=()=>$("sheet").hidden=true;
 function draw(d){
+ $("double").textContent="Double points: "+(d.double?"ON":"off");$("double").className=d.double?"on":"";
+ $("voting").textContent=(d.voting?"Close voting":"Open voting")+` (${d.votes} votes)`;
+ if(d.pending!==pending){pending=d.pending;loadWishes()}
+ $("pickers").replaceChildren(...[...d.teams].sort((a,b)=>a.id-b.id).map(t=>{const b=document.createElement("button");b.textContent=t.name;b.dataset.a="pick";b.dataset.id=t.id;b.style.borderColor=t.color;return b}));
  first=d.buzz.list[0];$("bstate").textContent=d.buzz.open?(d.buzz.only?"Sudden death open":"Buzzer open"):"Buzzer closed";
  $("guests").textContent=d.guests+" guests";$("mute").textContent=d.mute?"Unmute TV":"Mute TV";
  $("blist").replaceChildren(...d.buzz.list.map((x,i)=>{const p=document.createElement("div");p.className="surface";p.style.borderLeft="6px solid "+x.color;p.textContent=`${i+1}. ${x.team} · ${x.player}`;return p}));

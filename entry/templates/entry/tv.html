@@ -9,6 +9,9 @@ body{padding:4vh 5vw;text-align:center}.wrap{max-width:none}
 #buzz div{animation:slide .35s;margin-top:1vh;font-size:3vh;border-left:8px solid var(--c)}#buzz div:first-child{font-size:5.5vh}
 @keyframes slide{from{opacity:0;transform:translateX(80px)}}
 #note{position:fixed;left:50%;top:40%;transform:translate(-50%,-50%);font-size:7vh;width:80vw;z-index:6;border-color:var(--gold);animation:in .4s}
+#pick{position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);width:70vw;z-index:5;border-width:4px;animation:in .5s}
+#ticker{position:fixed;left:0;right:0;bottom:0;overflow:hidden;white-space:nowrap;font-size:3.4vh;padding:1vh;background:#191a1f;color:var(--gold)}
+#ticker span{display:inline-block;padding-left:100%;animation:run linear infinite}@keyframes run{to{transform:translateX(-100%)}}
 #cover{position:fixed;inset:0;background:#000;z-index:7}
 .bit{position:fixed;top:-20px;width:9px;height:15px;z-index:8;animation:fall 3s linear forwards}@keyframes fall{to{transform:translateY(108vh) rotate(640deg)}}.line small{font-size:2.4vh;color:var(--gold)}
 </style>{% endblock %}
@@ -22,6 +25,9 @@ body{padding:4vh 5vw;text-align:center}.wrap{max-width:none}
 <div data-view="roster" hidden><div class="grid-auto" id="roster"></div></div>
 <div data-view="programme" hidden><h1 style="font-size:6vh">Tonight</h1><div id="programme" style="font-size:4.2vh;line-height:1.7"></div></div>
 <div data-view="newyear" hidden><h2>Countdown to 2027</h2><h1 id="ny" style="font-size:22vh"></h1></div>
+<div data-view="awards" hidden><h1 style="font-size:6vh">Tonight’s awards</h1><div id="awards"></div></div>
+<h2 id="dbl" hidden style="color:var(--gold);font-size:4vh">✦ Double points ✦</h2>
+<div id="pick" class="surface" hidden></div><div id="ticker" hidden><span></span></div>
 <div id="buzz"></div><div id="note" class="surface" hidden></div><div id="cover" hidden></div>
 <h1 id="time" style="font-size:12vh;color:var(--gold)"></h1>
 {% endblock %}
@@ -32,16 +38,15 @@ $("on").onclick=e=>{audio=new AudioContext();document.documentElement.requestFul
 function tone(f,at,len,type="sine"){if(!audio||muted)return;const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+at;
  o.type=type;o.frequency.value=f;g.gain.value=.25;o.connect(g).connect(audio.destination);o.start(t);o.stop(t+len)}
 const sounds={correct:()=>{tone(660,0,.15);tone(880,.15,.3)},wrong:()=>tone(140,0,.6,"sawtooth"),buzzer:()=>tone(220,0,1,"square")};
-const prizes=["Cake","Sodas and sweets","Serves the drinks","Song and dance"];
 const made=new Map();
 function rows(el,teams,final){
  const old=new Map([...el.children].map(c=>[c.dataset.id,c.getBoundingClientRect().top]));
  el.replaceChildren(...teams.map(t=>{
   const rank=teams.filter(x=>x.score>t.score).length,key=el.id+t.id;
   let d=made.get(key);
-  if(!d){d=document.createElement("div");d.className="surface line";d.dataset.id=t.id;d.append(document.createElement("span"),document.createElement("small"),document.createElement("b"));made.set(key,d);d.lastChild.textContent=t.score}
-  d.style.setProperty("--c",t.color);d.children[0].textContent=`${rank+1}. ${t.name}`;d.children[1].textContent=final?prizes[rank]||"":"";
-  const s=d.children[2],from=+s.textContent;
+  if(!d){d=document.createElement("div");d.className="surface line";d.dataset.id=t.id;d.append(document.createElement("span"),document.createElement("b"));made.set(key,d);d.lastChild.textContent=t.score}
+  d.style.setProperty("--c",t.color);d.children[0].textContent=`${rank+1}. ${t.name}`;
+  const s=d.children[1],from=+s.textContent;
   if(from!==t.score){const start=performance.now(),step=n=>{const k=Math.max(0,Math.min(1,(n-start)/700));s.textContent=Math.round(from+(t.score-from)*k);if(k<1)requestAnimationFrame(step)};requestAnimationFrame(step)}
   return d}));
  [...el.children].forEach(c=>{const y=old.get(c.dataset.id),dy=y-c.getBoundingClientRect().top;if(dy)c.animate([{transform:`translateY(${dy}px)`},{transform:"none"}],{duration:600,easing:"ease"})})}
@@ -51,17 +56,22 @@ let muted=false,mode=null,buzzed=0;
 setInterval(()=>{const s=Math.max(0,Math.floor((new Date(2027,0,1)-Date.now())/1000));
  $("ny").textContent=s?[s/3600,s/60%60,s%60].map(v=>String(Math.floor(v)).padStart(2,"0")).join(":"):"Happy New Year"},500);
 setInterval(()=>$("clock").textContent=new Date().toLocaleTimeString("en-GB"),1000);
+let tid=null;
+const mmss=n=>n<60?n:Math.floor(n/60)+":"+String(n%60).padStart(2,"0");
 function stop(){clearInterval(timer);$("time").textContent=""}
 function connect(){const ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws/");
  ws.onmessage=e=>{const d=JSON.parse(e.data),id=d.stage?.id??null;
-  if(id!==card){stop();card=id}
+  
   document.querySelectorAll("[data-view]").forEach(v=>v.hidden=v.dataset.view!==d.mode);
   $("upnext").textContent=d.now?`Now: ${d.now}`+(d.next?`   ·   Up next: ${d.next}`:""):"";
   $("text").textContent=d.stage?.text||d.now;$("answer").textContent=d.stage?.answer||"";
   rows($("board"),d.teams);rows($("podium"),d.teams,true);
-  if(d.timer===0)stop();
-  if(d.timer){stop();let n=d.timer;$("time").textContent=n;timer=setInterval(()=>{$("time").textContent=--n;
-   if(n<=0){clearInterval(timer);$("time").textContent="Time!";sounds.buzzer()}else if(n<=5)tone(900,0,.1)},1000)}
+  if(d.tid!==tid){tid=d.tid;stop();let n=d.left;if(n>0){$("time").textContent=mmss(n);timer=setInterval(()=>{$("time").textContent=mmss(--n);
+   if(n<=0){clearInterval(timer);$("time").textContent="Time!";sounds.buzzer()}else if(n<=5)tone(900,0,.1)},1000)}}
+  $("dbl").hidden=!d.double;
+  const pk=$("pick");pk.hidden=!d.pick;if(d.pick){pk.style.borderColor=d.pick.color;pk.replaceChildren(el("h2",d.pick.team),el("h1",d.pick.name));pk.lastChild.style.fontSize="11vh"}
+  const run=$("ticker"),txt=d.wishes.join("   ✦   ");run.hidden=!txt;if(run.firstChild.textContent!==txt){run.firstChild.textContent=txt;run.firstChild.style.animationDuration=Math.max(15,txt.length/6)+"s"}
+  $("awards").replaceChildren(...d.awards.map(a=>{const c=el("div","");c.className="surface";c.style.margin="2vh 0";c.append(el("h2",a.title),el("h1",a.names.join(" & ")||"No votes yet"));return c}));
   muted=d.mute;
   const list=d.buzz.list;if(list.length>buzzed){tone(520,0,.12,"square");tone(780,.12,.25,"square")}buzzed=list.length;
   while($("buzz").children.length>list.length)$("buzz").lastChild.remove();

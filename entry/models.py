@@ -53,3 +53,21 @@ class ScoreEvent(models.Model):
     game = models.CharField(max_length=50, blank=True)
     points = models.IntegerField()
     created = models.DateTimeField(auto_now_add=True)
+
+
+AWARDS = {"singer": "Best singer", "actor": "Best actor", "funny": "Funniest moment"}
+
+
+class Vote(models.Model):
+    category = models.CharField(max_length=10)
+    voter = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="votes")
+    choice = models.ForeignKey(Player, on_delete=models.CASCADE, related_name="received")
+
+    class Meta:
+        unique_together = ("category", "voter")
+
+
+class Wish(models.Model):
+    player = models.ForeignKey(Player, on_delete=models.CASCADE)
+    text = models.CharField(max_length=140)
+    approved = models.BooleanField(default=False)

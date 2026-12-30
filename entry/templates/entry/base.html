@@ -34,6 +34,8 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.8;stroke
 <symbol id="cards" viewBox="0 0 24 24"><path d="M8 3h11v14H8zM5 7v14h11"/></symbol>
 <symbol id="home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v11h14V10"/></symbol>
 </svg>
+<div id="offline" hidden style="position:fixed;top:0;left:0;right:0;z-index:20;background:#c0392b;text-align:center;padding:6px">Reconnecting…</div>
+<script>window.WebSocket=class extends WebSocket{constructor(u){super(u);const o=document.getElementById("offline");this.addEventListener("open",()=>o.hidden=true);this.addEventListener("close",()=>o.hidden=false)}}</script>
 <div class="wrap">{% block body %}{% endblock %}</div>
 {% block script %}{% endblock %}
 </body>

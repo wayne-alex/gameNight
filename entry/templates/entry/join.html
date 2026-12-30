@@ -22,6 +22,9 @@
       <button type="button" id="buzz" style="width:min(70vw,260px);aspect-ratio:1;border-radius:50%;font-size:2.4rem;background:#c0392b;border:10px solid #7d241b">BUZZ</button>
       <p id="bmsg" class="muted" style="margin-top:12px">Wait for the judge</p>
     </div>
+    <div class="card stack" id="vote" hidden><h2>Vote for tonight’s awards</h2>
+      <label>Best singer <select data-cat="singer"></select></label><label>Best actor <select data-cat="actor"></select></label><label>Funniest moment <select data-cat="funny"></select></label></div>
+    <div class="card stack"><h2>New Year wish</h2><input id="wish" maxlength="140" placeholder="Type your wish"><button type="button" id="send">Send</button><p class="muted" id="gmsg"></p></div>
     <div class="card" style="text-align:center">
       <div class="eyebrow">Countdown to 2027</div>
       <h1 class="num" id="count" style="margin-top:6px">--:--:--</h1>
@@ -77,8 +80,14 @@ const btn=document.getElementById("buzz");
 if(btn){const msg=document.getElementById("bmsg"),me="{{ player.name|escapejs }}";
  btn.onclick=async()=>{navigator.vibrate?.(120);btn.animate([{transform:"scale(.9)"},{transform:"scale(1)"}],200);
   try{const r=await fetch("/buzz/",{method:"POST",headers:{"X-CSRFToken":document.querySelector("[name=csrfmiddlewaretoken]").value}});msg.textContent=(await r.json()).msg}catch(e){msg.textContent="No connection. Refresh."}};
+ const post=async data=>{try{const r=await fetch("/guest/",{method:"POST",headers:{"X-CSRFToken":document.querySelector("[name=csrfmiddlewaretoken]").value},body:new URLSearchParams(data)});document.getElementById("gmsg").textContent=(await r.json()).msg;return true}catch(e){document.getElementById("gmsg").textContent="No connection"}};
+ document.getElementById("send").onclick=async()=>{const i=document.getElementById("wish");if(await post({kind:"wish",text:i.value}))i.value=""};
+ const picks=[...document.querySelectorAll("[data-cat]")];
+ picks.forEach(s=>s.onchange=()=>s.value&&post({kind:"vote",category:s.dataset.cat,name:s.value}));
+ const fill=d=>{document.getElementById("vote").hidden=!d.voting;const names=d.teams.flatMap(t=>t.members).filter(n=>n!==me).sort();
+  picks.forEach(s=>{if(s.options.length!==names.length+1){const v=s.value;s.replaceChildren(new Option("Choose…",""),...names.map(n=>new Option(n)));s.value=v}})};
  const connect=()=>{const ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws/");
-  ws.onmessage=e=>{const b=JSON.parse(e.data).buzz,n=b.list.findIndex(x=>x.player===me);
+  ws.onmessage=e=>{const d=JSON.parse(e.data);fill(d);const b=d.buzz,n=b.list.findIndex(x=>x.player===me);
    msg.textContent=n>=0?`You are number ${n+1}`:b.open?"Buzzer open!":"Wait for the judge"};ws.onclose=()=>setTimeout(connect,2000)};connect()}
 </script>
 {% endblock %}
