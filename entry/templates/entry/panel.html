@@ -1,13 +1,103 @@
 {% extends "entry/base.html" %}
+{% block title %}Admin Panel · 31st Game Night{% endblock %}
 {% block body %}
-<h1>🛠️ Admin</h1>
-<form method="post" class="card">{% csrf_token %}
-<button name="action" value="reset_scores" onclick="return confirm('Reset all scores?')">Reset scores</button>
-<button name="action" value="shuffle" onclick="return confirm('Reshuffle all guests?')">🔀 Shuffle teams</button>
-<button class="alt" name="action" value="clear_guests" onclick="return confirm('Delete the whole guest list?')">Clear guests</button></form>
-<div class="grid">{% for t in teams %}<div class="card team" style="--c:{{ t.color }}">
-<h2>{{ t.name }} ({{ t.players.all|length }})</h2>
-<form method="post">{% csrf_token %}<input type="hidden" name="team" value="{{ t.id }}"><input name="name" maxlength="30" required placeholder="New name"><button name="action" value="rename">Rename</button></form>
-{% for p in t.players.all %}<form method="post">{% csrf_token %}<input type="hidden" name="player" value="{{ p.id }}">{{ p.name }} <button class="alt" name="action" value="remove">✕</button></form>{% empty %}<p>No guests yet</p>{% endfor %}
-</div>{% endfor %}</div><a class="btn alt" href="/hub/">🏠 Hub</a>
+<div class="nav">
+  <div>
+    <div class="kicker">Configuration</div>
+    <h1 style="font-size:1.65rem">Admin Panel</h1>
+  </div>
+  <div class="nav-links">
+    <a class="btn subtle btn-sm" href="/judge/">Judge &amp; Host</a>
+    <a class="btn ghost btn-sm" href="/hub/">Hub</a>
+  </div>
+</div>
+
+<div class="stack">
+  <!-- Global Reset Controls -->
+  <form method="post" class="surface" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+    {% csrf_token %}
+    <button name="action" value="shuffle" class="subtle" onclick="return confirm('Reshuffle all guests?')">Shuffle Teams</button>
+    <button name="action" value="reset_scores" class="danger" onclick="return confirm('Reset all scores and karaoke history?')">Reset Scores</button>
+    <button name="action" value="clear_guests" class="danger" onclick="return confirm('Delete all guests?')">Clear Guests</button>
+  </form>
+
+  <!-- Games & Question Decks -->
+  <div class="grid-auto">
+    <form method="post" class="surface stack">
+      {% csrf_token %}
+      <div class="kicker">Add New Game</div>
+      <input name="name" required placeholder="Game title (e.g. Movie Quotes)">
+      <div style="display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center">
+        <input type="number" name="duration" value="30" min="5" max="600" placeholder="Seconds">
+        <label style="display:flex;gap:6px;align-items:center;white-space:nowrap" class="muted">
+          <input type="checkbox" name="secret" style="width:auto"> Secret TV
+        </label>
+      </div>
+      <button name="action" value="add_game">Create Game</button>
+    </form>
+
+    <form method="post" class="surface stack">
+      {% csrf_token %}
+      <div class="kicker">Bulk Import Cards</div>
+      <select name="game">
+        {% for g in games %}<option value="{{ g.id }}">{{ g.name }}</option>{% endfor %}
+      </select>
+      <textarea name="cards" rows="4" placeholder="One per line: Question | Optional Answer"></textarea>
+      <button name="action" value="add_cards">Import Cards</button>
+    </form>
+  </div>
+
+  <div class="grid-auto">
+    {% for g in games %}
+      <div class="surface stack">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h3>{{ g.name }}</h3>
+          <span class="mono muted">{{ g.duration }}s · {{ g.left_cards }}/{{ g.total_cards }}</span>
+        </div>
+        <form method="post" style="display:flex;gap:8px">
+          {% csrf_token %}
+          <input type="hidden" name="game" value="{{ g.id }}">
+          <button name="action" value="reset_game_cards" class="subtle btn-sm">Reset Deck</button>
+          <button name="action" value="delete_game" class="danger btn-sm" onclick="return confirm('Delete {{ g.name }}?')">Delete</button>
+        </form>
+      </div>
+    {% endfor %}
+  </div>
+
+  <!-- Teams & Players -->
+  <div class="grid-auto">
+    {% for t in teams %}
+      <div class="surface stack" style="border-left:4px solid {{ t.color }}">
+        <form method="post" class="stack" style="gap:8px">
+          {% csrf_token %}
+          <input type="hidden" name="team" value="{{ t.id }}">
+          <div style="display:flex;gap:8px">
+            <input name="name" value="{{ t.name }}" maxlength="30" required>
+            <input type="color" name="color" value="{{ t.color }}" style="width:54px;padding:4px">
+          </div>
+          <button name="action" value="update_team" class="subtle btn-sm">Save Team</button>
+        </form>
+        <div class="muted" style="font-size:0.85rem">{{ t.players.count }} players · <span class="mono">{{ t.score }}</span> pts</div>
+        {% for p in t.players.all %}
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.92rem">
+            <span>{{ p.name }}</span>
+            <form method="post" style="display:flex;gap:4px">
+              {% csrf_token %}
+              <input type="hidden" name="player" value="{{ p.id }}">
+              <select name="team" onchange="this.form.submit()" style="padding:4px 8px;font-size:0.8rem;width:auto">
+                {% for other in teams %}
+                  <option value="{{ other.id }}" {% if other.id == t.id %}selected{% endif %}>{{ other.name }}</option>
+                {% endfor %}
+              </select>
+              <input type="hidden" name="action" value="move_player">
+              <button name="action" value="remove_player" class="danger btn-sm">✕</button>
+            </form>
+          </div>
+        {% empty %}
+          <p class="muted" style="font-size:0.88rem">No guests assigned.</p>
+        {% endfor %}
+      </div>
+    {% endfor %}
+  </div>
+</div>
 {% endblock %}

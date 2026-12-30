@@ -1,106 +1,209 @@
 {% extends "entry/base.html" %}
-{% block body %}
-<h1>&#127880; 31st Game Night</h1>
-<button id="on">&#128266; Turn sound on</button>
-<h1 id="karaoke"></h1>
-<div class="card" id="stagebox" hidden>
-  <h1 id="stage"></h1>
-  <h1 id="time" style="font-size:14vh;color:#ffd23f"></h1>
-</div>
-<div id="board"></div>
+{% block title %}Live TV · 31st Game Night{% endblock %}
+{% block head %}
+<style>
+  .wrap { max-width: 1440px; }
+  .tv-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; margin-bottom: 20px; }
+  .stage { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 20px; border-color: var(--line-strong); }
+  .stage-prompt { font-size: clamp(1.6rem, 3.6vw, 3rem); font-weight: 700; line-height: 1.15; }
+  .timer { font-size: clamp(3rem, 7vw, 5.5rem); font-weight: 700; color: var(--warn); flex-shrink: 0; }
+  .rows { display: flex; flex-direction: column; gap: 12px; }
+  .row-card {
+    position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 18px 26px; border-radius: 16px;
+    background: var(--panel); border: 1px solid var(--line);
+    transition: transform 0.3s ease, border-color 0.3s ease;
+  }
+  .fill {
+    position: absolute; inset: 0 auto 0 0; width: var(--pct, 0%);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--c) 45%, transparent), color-mix(in srgb, var(--c) 14%, transparent));
+    transition: width 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .row-card > *:not(.fill) { position: relative; z-index: 1; }
+  .team-left { display: flex; align-items: center; gap: 18px; min-width: 0; }
+  .dot { width: 14px; height: 34px; border-radius: 6px; background: var(--c); flex-shrink: 0; }
+  .rank { width: 2.2rem; color: var(--muted); font-size: 1.5rem; font-weight: 700; }
+  .tname { font-size: clamp(1.4rem, 3vw, 2.4rem); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tscore { font-size: clamp(1.8rem, 3.6vw, 2.9rem); font-weight: 700; flex-shrink: 0; }
+  .pop { border-color: var(--warn); transform: scale(1.012); }
+  #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; z-index: 50; }
+  #flash.go { animation: fl 0.8s ease-out; }
+  @keyframes fl { 18% { opacity: 0.25; } 100% { opacity: 0; } }
+  #win {
+    position: fixed; inset: 0; z-index: 55; background: rgba(7, 10, 18, 0.96);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center;
+  }
+  #win[hidden] { display: none; }
+</style>
 {% endblock %}
+{% block body %}
+<div class="tv-bar">
+  <div>
+    <div class="kicker">Live Broadcast</div>
+    <h1 style="font-size:clamp(1.8rem,4vw,3rem)">31st Game Night</h1>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+    <div class="surface mono" style="padding:10px 16px" id="now">--:--:--</div>
+    <div class="surface mono" style="padding:10px 16px">2027 · <span id="ny">--:--:--</span></div>
+    <button id="audio-btn">Enable Audio &amp; Fullscreen</button>
+  </div>
+</div>
 
-{% block script %}<script>
+<div class="surface stage" id="stage-wrap" hidden>
+  <div>
+    <div class="kicker" id="stage-game">Stage</div>
+    <div class="stage-prompt" id="stage-text"></div>
+    <div class="muted" id="karaoke-line" style="margin-top:8px;font-size:1.15rem"></div>
+  </div>
+  <div class="timer mono" id="timer" hidden></div>
+</div>
+
+<div class="rows" id="board"></div>
+<div id="flash"></div>
+
+<div id="win" hidden>
+  <div class="kicker">Final Standings</div>
+  <h2 style="font-size:2rem">Champions</h2>
+  <div class="mono" id="champ" style="font-size:clamp(2.8rem,9vw,7rem);font-weight:700"></div>
+</div>
+{% endblock %}
+{% block script %}
+<script>
 const $ = id => document.getElementById(id);
-let audio, timer, ktimer;
+let ctx, timerId, kId, teams = [], prev = {};
 
-$("on").onclick = e => { audio = new AudioContext(); e.target.remove(); };
-
-function tone(freq, at, length, type = "sine") {
-  if (!audio) return;
-  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
-  o.type = type;
-  o.frequency.value = freq;
-  g.gain.value = 0.3;
-  o.connect(g).connect(audio.destination);
-  o.start(t);
-  o.stop(t + length);
-}
-
-const sounds = {
-  correct: () => { tone(660, 0, .15); tone(880, .15, .3); },
-  wrong:   () => tone(150, 0, .6, "sawtooth"),
-  buzzer:  () => tone(220, 0, 1, "square")
+$("audio-btn").onclick = e => {
+  ctx = new (window.AudioContext || window.webkitAudioContext)();
+  document.documentElement.requestFullscreen?.().catch(() => {});
+  e.target.remove();
 };
-
-function stage(s) {
-  clearInterval(timer);
-  $("stagebox").hidden = false;
-  $("time").textContent = "";
-  $("stage").textContent = [s.game, s.text, s.answer].filter(Boolean).join(" \u2014 ");
+function beep(f, at, len, type = "sine") {
+  if (!ctx) return;
+  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + at;
+  o.type = type; o.frequency.value = f; g.gain.value = 0.18;
+  o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + len);
 }
+const SFX = {
+  correct: () => [660, 880, 1320].forEach((f, i) => beep(f, i * 0.11, 0.22)),
+  wrong: () => beep(135, 0, 0.65, "sawtooth"),
+  buzzer: () => beep(220, 0, 0.9, "square"),
+};
+function flash(c) {
+  const f = $("flash"); f.style.background = c;
+  f.classList.remove("go"); void f.offsetWidth; f.classList.add("go");
+}
+function fmt(s) {
+  s = Math.max(0, s);
+  return [s / 3600, (s / 60) % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, "0")).join(":");
+}
+function clocks() {
+  $("now").textContent = new Date().toLocaleTimeString("en-GB");
+  const s = Math.floor((new Date(2027, 0, 1) - Date.now()) / 1000);
+  $("ny").textContent = s <= 0 ? "00:00:00" : fmt(s);
+}
+clocks(); setInterval(clocks, 1000);
 
-function countdown(n) {
-  clearInterval(timer);
-  $("stagebox").hidden = false;
-  $("time").textContent = n;
-  timer = setInterval(() => {
-    $("time").textContent = --n;
+function applyStage(s) {
+  const wrap = $("stage-wrap");
+  if (!s || (!s.text && !s.answer && !s.game)) { wrap.hidden = true; return; }
+  wrap.hidden = false;
+  $("stage-game").textContent = s.game || "Stage";
+  $("stage-text").textContent = [s.text, s.answer].filter(Boolean).join(" — ") || "Standing by";
+}
+function startTimer(sec) {
+  clearInterval(timerId);
+  const el = $("timer");
+  if (!sec || sec <= 0) { el.hidden = true; return; }
+  $("stage-wrap").hidden = false;
+  el.hidden = false;
+  let n = sec; el.textContent = n;
+  timerId = setInterval(() => {
+    n--;
     if (n <= 0) {
-      clearInterval(timer);
-      $("time").textContent = "Time!";
-      sounds.buzzer();
+      clearInterval(timerId); el.textContent = "TIME";
+      SFX.buzzer(); flash("var(--bad)");
+    } else {
+      el.textContent = n;
+      if (n <= 5) beep(920, 0, 0.12);
     }
   }, 1000);
 }
-
-function karaoke(k) {
-  clearInterval(ktimer);
-  if (!k) { $("karaoke").textContent = ""; return; }
+function applyKaraoke(k) {
+  clearInterval(kId);
+  const el = $("karaoke-line");
+  if (!k) { el.textContent = ""; return; }
+  $("stage-wrap").hidden = false;
   let n = k.left;
-  const show = () => {
-    let text;
-    if (n > 0) text = `${n}s`;
-    else if (k.scores.length) text = `${k.scores.join("  ")} | Average ${k.average}${k.done ? " \u2714" : ""}`;
-    else text = "Judges, your scores!";
-    $("karaoke").textContent = `\u{1F3A4} ${k.team}: ${text}`;
+  const draw = () => {
+    el.textContent = n > 0
+      ? `Karaoke · ${k.team} (${n}s left)`
+      : k.scores.length
+        ? `Karaoke · ${k.team}: ${k.scores.join(" · ")} · Avg ${k.average}${k.done ? " (Final)" : ""}`
+        : `Karaoke · ${k.team} · Awaiting judge scores`;
   };
-  show();
-  if (n > 0) ktimer = setInterval(() => {
-    n--;
-    show();
-    if (n === 0) sounds.buzzer();
-    else if (n <= 10) tone(900, 0, .12);
-    if (n <= 0) clearInterval(ktimer);
-  }, 1000);
+  draw();
+  if (n > 0) {
+    kId = setInterval(() => {
+      n--; draw();
+      if (n <= 0) { clearInterval(kId); SFX.buzzer(); }
+      else if (n <= 10) beep(920, 0, 0.12);
+    }, 1000);
+  }
 }
+function renderBoard(list) {
+  teams = list || [];
+  const top = Math.max(1, ...teams.map(t => t.score));
+  $("board").replaceChildren(...teams.map((t, i) => {
+    const pct = Math.max(0, Math.min(100, (t.score / top) * 100));
+    const changed = t.id in prev && prev[t.id] !== t.score;
+    prev[t.id] = t.score;
 
-function board(teams) {
-  const top = teams[0]?.score;
-  $("board").replaceChildren(...teams.map(t => {
-    const row = document.createElement("div");
-    row.className = "card team";
-    row.style.cssText = `--c:${t.color};display:flex;justify-content:space-between;font-size:6vh;padding:1.5vh 4vh;background:linear-gradient(90deg,${t.color}cc,#ffffff14)`;
-    const name = document.createElement("span"), score = document.createElement("b");
-    name.textContent = (top > 0 && t.score === top ? "\u{1F451} " : "") + t.name;
-    score.textContent = t.score;
-    row.append(name, score);
-    return row;
+    const card = document.createElement("div");
+    card.className = "row-card" + (changed ? " pop" : "");
+    card.style.setProperty("--c", t.color || "#38bdf8");
+    card.style.setProperty("--pct", pct + "%");
+
+    const fill = document.createElement("div"); fill.className = "fill";
+    const left = document.createElement("div"); left.className = "team-left";
+    const rank = document.createElement("span"); rank.className = "rank mono"; rank.textContent = (t.score > 0 && t.score === top) ? "★" : String(i + 1);
+    const dot = document.createElement("span"); dot.className = "dot";
+    const name = document.createElement("span"); name.className = "tname"; name.textContent = t.name;
+    left.append(rank, dot, name);
+
+    const score = document.createElement("div"); score.className = "tscore mono"; score.textContent = t.score;
+    card.append(fill, left, score);
+    if (changed) setTimeout(() => card.classList.remove("pop"), 850);
+    return card;
   }));
 }
 
 function connect() {
   const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/");
   ws.onmessage = e => {
-    const data = JSON.parse(e.data);
-    if (data.stage) return stage(data.stage);
-    if (data.timer) return countdown(data.timer);
-    karaoke(data.karaoke);
-    board(data.teams);
-    if (data.sound) sounds[data.sound]?.();
-    if (data.sound === "correct") confetti();
+    const d = JSON.parse(e.data);
+    if ("stage" in d) applyStage(d.stage);
+    if (d.timer) startTimer(d.timer);
+    else if (d.timer_left) startTimer(d.timer_left);
+    if ("karaoke" in d) applyKaraoke(d.karaoke);
+    if (d.teams) renderBoard(d.teams);
+    if ("winner_mode" in d) {
+      const w = $("win");
+      w.hidden = !d.winner_mode;
+      if (d.winner_mode && teams.length) {
+        const top = teams[0].score;
+        $("champ").textContent = teams.filter(t => t.score === top).map(t => t.name).join(" & ");
+        confetti(); SFX.correct();
+      }
+    }
+    if (d.sound) {
+      SFX[d.sound]?.();
+      flash(d.sound === "correct" ? "var(--ok)" : d.sound === "wrong" ? "var(--bad)" : "var(--warn)");
+      if (d.sound === "correct") confetti();
+    }
   };
   ws.onclose = () => setTimeout(connect, 2000);
 }
 connect();
-</script>{% endblock %}
+</script>
+{% endblock %}

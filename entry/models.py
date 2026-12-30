@@ -1,23 +1,44 @@
+import math
 from django.db import models
+from django.utils import timezone
 
-class Team(models.Model):
-    name = models.CharField(max_length=30, unique=True)
-    color = models.CharField(max_length=7, default="#e63946")
-    score = models.IntegerField(default=0)
+
+class Game(models.Model):
+    name = models.CharField(max_length=50, unique=True)
+    duration = models.PositiveIntegerField(default=30)
+    secret = models.BooleanField(default=False)  # Hide prompt on TV ("Watch your player!")
+    order = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ["order", "name"]
 
     def __str__(self):
         return self.name
+
+
+class Team(models.Model):
+    name = models.CharField(max_length=30, unique=True)
+    color = models.CharField(max_length=7, default="#38bdf8")
+    score = models.IntegerField(default=0)
+
+    class Meta:
+        ordering = ["-score", "name"]
+
+    def __str__(self):
+        return self.name
+
 
 class Player(models.Model):
     name = models.CharField(max_length=50)
     team = models.ForeignKey(Team, on_delete=models.CASCADE, related_name="players")
     joined = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        ordering = ["name"]
+
     def __str__(self):
         return f"{self.name} ({self.team})"
 
-import math
-from django.utils import timezone
 
 class Karaoke(models.Model):
     team = models.ForeignKey(Team, on_delete=models.CASCADE)
@@ -33,14 +54,15 @@ class Karaoke(models.Model):
 
     @property
     def average(self):
-        s = self.scores.values()
-        return round(sum(s) / len(s), 1) if s else 0
+        vals = [v for v in (self.scores or {}).values() if isinstance(v, (int, float))]
+        return round(sum(vals) / len(vals), 1) if vals else 0
+
 
 class Card(models.Model):
-    game = models.CharField(max_length=30)
-    text = models.CharField(max_length=200)
-    answer = models.CharField(max_length=200, blank=True)
+    game = models.ForeignKey(Game, on_delete=models.CASCADE, related_name="cards")
+    text = models.CharField(max_length=240)
+    answer = models.CharField(max_length=240, blank=True)
     used = models.BooleanField(default=False)
 
     def __str__(self):
-        return f"{self.game}: {self.text}"
+        return f"{self.game.name}: {self.text}"

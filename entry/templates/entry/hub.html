@@ -1,23 +1,56 @@
 {% extends "entry/base.html" %}
+{% block title %}Control Room · 31st Game Night{% endblock %}
 {% block body %}
-<h1>🎉 Party Control Room</h1>
-<div class="card"><h2>🎆 Countdown to 2027</h2><h1 id="clock" style="font-size:14vw"></h1></div>
-<div class="grid">
-<a class="card btn alt" href="/tv/" target="_blank">📺 TV</a>
-<a class="card btn alt" href="/qr/" target="_blank">📱 QR Screen</a>
-<a class="card btn alt" href="/judge/">⚖️ Judge</a>
-<a class="card btn alt" href="/host/">🎮 Host</a>
-<a class="card btn alt" href="/karaoke/">🎤 Karaoke</a>
-<a class="card btn alt" href="/panel/">🛠️ Admin</a>
+<div class="nav">
+  <div>
+    <div class="kicker">Operations Hub</div>
+    <h1 style="font-size:1.75rem">31st Game Night</h1>
+  </div>
+  <div class="nav-links">
+    <a class="btn subtle" href="/tv/" target="_blank">TV Display</a>
+    <a class="btn subtle" href="/qr/" target="_blank">QR Kiosk</a>
+    <a class="btn btn-primary" href="/judge/">Judge &amp; Host Console</a>
+    <a class="btn subtle" href="/karaoke/">Karaoke</a>
+    <a class="btn ghost" href="/panel/">Admin</a>
+  </div>
+</div>
+
+<div class="surface stack" style="text-align:center;padding:clamp(28px,5vw,52px)">
+  <div class="kicker">Countdown to 2027</div>
+  <div class="mono" id="clock" style="font-size:clamp(3.2rem,12vw,8.5rem);font-weight:700;line-height:1">--:--:--</div>
+</div>
+
+<div class="grid-auto" style="margin-top:16px">
+  <a class="surface stack" href="/judge/" style="text-decoration:none;color:inherit">
+    <span class="kicker">Primary</span>
+    <h2>Judge &amp; Host Console</h2>
+    <p class="muted">Ask cards, reveal answers, run timers, trigger SFX, and score teams in one place.</p>
+  </a>
+  <a class="surface stack" href="/tv/" target="_blank" style="text-decoration:none;color:inherit">
+    <span class="kicker">Broadcast</span>
+    <h2>Live TV Scoreboard</h2>
+    <p class="muted">Full-screen leaderboard, active prompt stage, countdowns, and champions overlay.</p>
+  </a>
+  <a class="surface stack" href="/qr/" target="_blank" style="text-decoration:none;color:inherit">
+    <span class="kicker">Check-In</span>
+    <h2>QR Join Kiosk</h2>
+    <p class="muted">Centered scan screen with live balanced team headcounts.</p>
+  </a>
+  <a class="surface stack" href="/panel/" style="text-decoration:none;color:inherit">
+    <span class="kicker">Configuration</span>
+    <h2>Admin Panel</h2>
+    <p class="muted">Add custom games, paste question decks, customize team colors, and manage guests.</p>
+  </a>
 </div>
 {% endblock %}
-{% block script %}<script>
-let t = 0;
-function tick(){
-  const s = Math.floor((new Date(2027,0,1) - Date.now()) / 1000);
-  document.getElementById("clock").textContent = s <= 0 ? "Happy New Year!" :
-    [s/3600, s/60%60, s%60].map(v => String(Math.floor(v)).padStart(2,"0")).join(":");
-  if (s <= 10 || t++ % 20 === 0) confetti();
+{% block script %}
+<script>
+const clock = document.getElementById("clock");
+function tick() {
+  const s = Math.max(0, Math.floor((new Date(2027, 0, 1) - Date.now()) / 1000));
+  if (s === 0) { clock.textContent = "HAPPY NEW YEAR"; confetti(); return; }
+  clock.textContent = [s / 3600, (s / 60) % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, "0")).join(":");
 }
 tick(); setInterval(tick, 1000);
-</script>{% endblock %}
+</script>
+{% endblock %}

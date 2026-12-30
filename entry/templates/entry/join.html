@@ -1,27 +1,72 @@
 {% extends "entry/base.html" %}
+{% block title %}Join · 31st Game Night{% endblock %}
 {% block body %}
-<h1>🎈 31st Game Night</h1>
-{% if player %}
-<div class="card team" style="--c:{{ player.team.color }}">
- <h2>Welcome, {{ player.name }}! You are in</h2>
- <h1 class="tag">{{ player.team.name }}</h1>
- <p>Your squad: {% for p in player.team.players.all %}{{ p.name }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+<div class="stack" style="max-width:540px;margin:0 auto">
+  <div class="topbar" style="justify-content:center;text-align:center">
+    <div>
+      <div class="eyebrow">Instant Team Assignment</div>
+      <h1>31st Game Night</h1>
+    </div>
+  </div>
+
+  {% if player %}
+    <div class="card team-accent stack" style="--c:{{ player.team.color }}">
+      <div class="muted">Checked in as <strong>{{ player.name }}</strong></div>
+      <div class="pill" style="--c:{{ player.team.color }};font-size:1.4rem;align-self:flex-start">{{ player.team.name }}</div>
+      <div class="muted" style="font-size:0.95rem">
+        Squad: {% for p in squad %}{{ p.name }}{% if not forloop.last %}, {% endif %}{% empty %}Just you so far{% endfor %}
+      </div>
+    </div>
+
+    <div class="card" style="text-align:center">
+      <div class="eyebrow">Countdown to 2027</div>
+      <h1 class="num" id="count" style="margin-top:6px">--:--:--</h1>
+    </div>
+
+    <div class="card stack">
+      <h2>Tonight’s Programme</h2>
+      <div class="muted" style="line-height:1.75;font-size:0.98rem">
+        <div><strong>20:30</strong> · Arrival &amp; auto-balancing</div>
+        <div><strong>21:00</strong> · Sponge &amp; basin</div>
+        <div><strong>21:20</strong> · Trivia</div>
+        <div><strong>21:40</strong> · Charades</div>
+        <div><strong>22:00</strong> · Pictionary</div>
+        <div><strong>22:20</strong> · Emoji riddles</div>
+        <div><strong>22:40</strong> · Five in ten</div>
+        <div><strong>22:55</strong> · Bible trivia</div>
+        <div><strong>23:15</strong> · Karaoke</div>
+        <div><strong>23:45</strong> · Awards &amp; champions</div>
+        <div><strong>00:00</strong> · Happy New Year</div>
+      </div>
+    </div>
+
+    <form method="post" action="{% url 'another' %}" style="text-align:center">
+      {% csrf_token %}
+      <button class="ghost" style="width:100%">Register another guest</button>
+    </form>
+  {% else %}
+    <div class="card stack">
+      <h2>Enter your name to join</h2>
+      <p class="muted">You’ll be automatically placed on the most balanced team.</p>
+      <form method="post" class="stack">
+        {% csrf_token %}
+        <input name="name" maxlength="50" required autofocus placeholder="Your name or nickname">
+        <button type="submit">Join the Party</button>
+      </form>
+    </div>
+  {% endif %}
 </div>
-<div class="card"><h2>⏳ Countdown to 2027</h2><h1 id="count"></h1></div>
-<div class="card"><h2>📋 Tonight’s programme</h2>
- {# Edit times and order here #}
- <p>8:30 · Arrival and team picking</p><p>9:00 · Sponge and basin</p><p>9:20 · Trivia</p><p>9:40 · Charades</p>
- <p>10:00 · Pictionary</p><p>10:20 · Emoji riddles</p><p>10:40 · Five in ten</p><p>10:55 · Bible trivia</p>
- <p>11:15 · Karaoke 🎤</p><p>11:45 · Winners and prizes 🏆</p><p>12:00 · Happy New Year 🎆</p>
-</div>
-<form method="post" action="{% url 'another' %}">{% csrf_token %}<button class="alt">Register another person</button></form>
-{% else %}
-<div class="card"><h2>What’s your name?</h2>
-<form method="post">{% csrf_token %}<input name="name" maxlength="50" required placeholder="Your name"><button>Join the party 🚀</button></form></div>
-{% endif %}
 {% endblock %}
-{% block script %}<script>
-const el=document.getElementById("count");
-if(el){const tick=()=>{const s=Math.floor((new Date(2027,0,1)-Date.now())/1000);
-el.textContent=s<=0?"Happy New Year! 🎆":[s/3600,s/60%60,s%60].map(v=>String(Math.floor(v)).padStart(2,"0")).join(":")};tick();setInterval(tick,1000)}
-</script>{% endblock %}
+{% block script %}
+<script>
+const el = document.getElementById("count");
+if (el) {
+  const tick = () => {
+    const s = Math.floor((new Date(2027, 0, 1) - Date.now()) / 1000);
+    el.textContent = s <= 0 ? "Happy New Year!" :
+      [s / 3600, (s / 60) % 60, s % 60].map(v => String(Math.floor(v)).padStart(2, "0")).join(":");
+  };
+  tick(); setInterval(tick, 1000);
+}
+</script>
+{% endblock %}

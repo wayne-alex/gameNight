@@ -1,11 +1,35 @@
 {% extends "entry/base.html" %}
 {% block body %}
-<h1>🎮 Host</h1>
+<h1>Host Console</h1>
 <form method="post">{% csrf_token %}
 {% for name in games %}<button class="{% if name != game %}alt{% endif %}" name="game" value="{{ name }}">{{ name }}</button>{% endfor %}
 <div class="card"><p>{{ game }} · {{ left }} cards left</p>
 {% if card %}<h1>{{ card.text }}</h1><h2>{{ card.answer }}</h2>{% else %}<h2>Tap “Next card”</h2>{% endif %}</div>
-<button name="action" value="next">🃏 Next card</button><button name="action" value="answer">👀 Show answer</button>
-<button name="action" value="timer">⏱️ Start timer</button><button class="alt" name="action" value="reuse">Reuse cards</button>
-</form><a class="btn alt" href="/hub/">🏠 Hub</a>
+<button name="action" value="next">🃏 Next card</button><button name="action" value="answer">👀 Reveal</button>
+<button name="action" value="timer">⏱ Timer</button><button class="alt" name="action" value="reuse">Reuse cards</button>
+</form>
+<h2>Award points</h2><p id="msg">Tap a team’s points</p>
+<div class="grid" id="teams"></div>
+<div class="card"><button data-s="buzzer">🔔 Buzzer</button><button data-s="correct">✅ Correct</button><button data-s="wrong">❌ Wrong</button></div>
+<a class="btn alt" href="/hub/">🏠 Hub</a>
 {% endblock %}
+{% block script %}<script>
+const token=document.querySelector("[name=csrfmiddlewaretoken]").value,msg=document.getElementById("msg");
+let busy=false;
+async function send(fields,label){
+ if(busy)return; busy=true; msg.textContent="Sending…";
+ try{const r=await fetch("/judge/",{method:"POST",headers:{"X-CSRFToken":token},body:new URLSearchParams(fields)});
+  msg.textContent=r.ok&&!r.url.includes("login")?label+" ✔":"Failed. Refresh and log in again."}
+ catch(e){msg.textContent="No connection. Try again."}
+ busy=false}
+document.querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>send({points:0,sound:b.dataset.s},"Sound played"));
+function draw(teams){document.getElementById("teams").replaceChildren(...[...teams].sort((a,b)=>a.id-b.id).map(t=>{
+ const d=document.createElement("div");d.className="card team";d.style.setProperty("--c",t.color);
+ const h=document.createElement("h2");h.textContent=`${t.name} · ${t.score}`;d.append(h);
+ [10,5,2,-2,-3,-5].forEach(p=>{const b=document.createElement("button");b.textContent=(p>0?"+":"")+p;if(p<0)b.className="alt";
+  b.onclick=()=>send({team:t.id,points:p,sound:p>0?"correct":"wrong"},`${t.name} ${b.textContent}`);d.append(b)});
+ return d}))}
+function connect(){const ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/ws/");
+ ws.onmessage=e=>{const d=JSON.parse(e.data);if(d.teams)draw(d.teams)};ws.onclose=()=>setTimeout(connect,2000)}
+connect();
+</script>{% endblock %}
