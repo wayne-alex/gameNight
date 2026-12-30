@@ -5,7 +5,7 @@ import socket
 from datetime import timedelta
 
 from django.contrib.admin.views.decorators import staff_member_required
-from django.db import transaction
+from django.db import transaction, models
 from django.db.models import Count, F
 from django.shortcuts import redirect, render
 from django.utils import timezone
