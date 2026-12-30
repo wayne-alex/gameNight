@@ -1,14 +1,39 @@
 {% extends "entry/base.html" %}
-{% block title %}Judge &amp; Host Console{% endblock %}
+{% block title %}Judge Remote · 31st Game Night{% endblock %}
+{% block head %}
+<style>
+  .tv-modes { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swipe-stage {
+    position: relative;
+    touch-action: pan-y;
+    user-select: none;
+    transition: transform 0.22s ease, opacity 0.22s ease;
+  }
+  .swipe-stage.swiping { transition: none; }
+  .remote-dock { display: none; }
+  @media (max-width: 768px) {
+    body { padding-bottom: 88px; }
+    .nav-links { display: none; }
+    .remote-dock {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px;
+      padding: 10px 12px; background: rgba(7, 10, 18, 0.94);
+      backdrop-filter: blur(14px); border-top: 1px solid var(--line);
+    }
+    .remote-dock button { padding: 10px 6px; font-size: 0.78rem; }
+  }
+</style>
+{% endblock %}
 {% block body %}
 <div class="nav">
   <div>
-    <div class="kicker">Unified Stage &amp; Scoring</div>
-    <h1 style="font-size:1.65rem">Judge &amp; Host Console</h1>
+    <div class="kicker">Judge Remote</div>
+    <h1 style="font-size:1.55rem">Stage &amp; Scoring</h1>
   </div>
   <div class="nav-links">
-    <span class="badge mono" id="status">Connecting…</span>
+    <span class="badge mono" id="status">LIVE</span>
     <a class="btn subtle btn-sm" href="/tv/" target="_blank">TV</a>
+    <a class="btn subtle btn-sm" href="/qr/" target="_blank">QR</a>
     <a class="btn subtle btn-sm" href="/karaoke/">Karaoke</a>
     <a class="btn ghost btn-sm" href="/panel/">Admin</a>
     <a class="btn ghost btn-sm" href="/hub/">Hub</a>
@@ -16,102 +41,167 @@
 </div>
 
 <div class="stack">
-  <!-- Game Selector -->
-  <form method="post" class="surface stack">
-    {% csrf_token %}
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:center">
-      <div class="kicker">1 · Select Game</div>
-      <button type="submit" name="action" value="toggle_winner" class="subtle btn-sm">Toggle TV Champions</button>
+  <!-- 100% TV Mode Switcher -->
+  <div class="surface stack" style="gap:10px">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+      <span class="kicker">TV Screen Control</span>
+      <span class="mono muted" id="tv-mode-label">MODE: BOARD</span>
     </div>
-    <div style="display:flex;flex-wrap:wrap;gap:8px">
+    <div class="tv-modes">
+      <button type="button" class="subtle btn-sm" data-tv="board">Scoreboard</button>
+      <button type="button" class="subtle btn-sm" data-tv="stage">Stage Card</button>
+      <button type="button" class="subtle btn-sm" data-tv="qr">QR Join</button>
+      <button type="button" class="subtle btn-sm" data-tv="karaoke">Karaoke</button>
+      <button type="button" class="subtle btn-sm danger" data-tv="winner">Champions</button>
+    </div>
+  </div>
+
+  <!-- Game Tabs + Swipeable Card -->
+  <div class="surface stack">
+    <div style="display:flex;flex-wrap:wrap;gap:8px" id="game-tabs">
       {% for g in games %}
-        <button type="submit" name="game_id" value="{{ g.id }}" class="{% if active_game and g.id == active_game.id %}btn-primary{% else %}subtle{% endif %} btn-sm">
-          {{ g.name }} <span class="mono muted">({{ g.left }})</span>
+        <button type="button" data-game="{{ g.id }}" class="{% if active_game and g.id == active_game.id %}btn-primary{% else %}subtle{% endif %} btn-sm">
+          {{ g.name }} <span class="mono muted" data-left="{{ g.id }}">({{ g.left }})</span>
         </button>
       {% endfor %}
     </div>
 
-    {% if active_game %}
-      <div class="surface" style="background:var(--panel-2);margin-top:4px">
-        <div class="muted" style="font-size:0.85rem;margin-bottom:6px">
-          {{ active_game.name }} · Default {{ active_game.duration }}s{% if active_game.secret %} · Hidden from TV until revealed{% endif %}
-        </div>
-        {% if card %}
-          <h2 style="font-size:1.6rem">{{ card.text }}</h2>
-          {% if card.answer %}<p style="color:var(--ok);font-weight:700;margin-top:6px">Answer: {{ card.answer }}</p>{% endif %}
-        {% else %}
-          <h2 class="muted">Draw the next card to put a prompt on stage.</h2>
-        {% endif %}
-      </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
-        <button type="submit" name="action" value="next">Next Card</button>
-        <button type="submit" name="action" value="answer" class="subtle">Reveal on TV</button>
-        <button type="submit" name="action" value="timer" class="subtle">Start Timer ({{ active_game.duration }}s)</button>
-        <button type="submit" name="action" value="clear_stage" class="ghost">Clear Stage</button>
-        <button type="submit" name="action" value="reuse" class="ghost">Reset Deck</button>
-      </div>
-    {% endif %}
-  </form>
-
-  <!-- Live Audio Triggers -->
-  <div class="surface" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px">
-    <div>
-      <div class="kicker">2 · Broadcast Audio</div>
-      <div class="muted" id="toast" style="font-size:0.9rem">Ready</div>
+    <div class="surface swipe-stage" id="card-box" style="background:var(--panel-2)">
+      <div class="muted" id="card-meta" style="font-size:0.82rem;margin-bottom:6px">Swipe left/right on mobile or tap Next</div>
+      <h2 id="card-text" style="font-size:clamp(1.25rem,3vw,1.8rem)">{% if card %}{{ card.text }}{% else %}Tap Next Card{% endif %}</h2>
+      <p id="card-answer" style="color:var(--ok);font-weight:700;margin-top:8px">{% if card and card.answer %}Answer: {{ card.answer }}{% endif %}</p>
     </div>
+
     <div style="display:flex;flex-wrap:wrap;gap:8px">
-      <button type="button" data-s="correct" style="background:var(--ok);color:#04130d">Correct SFX</button>
-      <button type="button" data-s="wrong" class="danger">Wrong SFX</button>
-      <button type="button" data-s="buzzer" style="background:var(--warn);color:#1a1102">Buzzer</button>
+      <button type="button" id="btn-next">Next Card</button>
+      <button type="button" class="subtle" id="btn-reveal">Reveal TV</button>
+      <button type="button" class="subtle" id="btn-timer">Timer</button>
+      <button type="button" class="ghost" id="btn-clear">Clear Stage</button>
+      <button type="button" class="ghost" id="btn-reuse">Reset Deck</button>
     </div>
   </div>
 
-  <!-- Team Scoring Matrix -->
-  <div class="kicker" style="margin-top:4px">3 · Award or Deduct Points</div>
+  <!-- SFX + DJ Pass Control -->
+  <div class="grid-auto">
+    <div class="surface stack">
+      <div class="kicker">Audio &amp; Feedback</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        <button type="button" data-s="correct" style="background:var(--ok);color:#04130d">Correct</button>
+        <button type="button" data-s="wrong" class="danger">Wrong</button>
+        <button type="button" data-s="buzzer" style="background:var(--warn);color:#1a1102">Buzzer</button>
+      </div>
+      <div class="muted mono" id="toast" style="font-size:0.85rem">Ready</div>
+    </div>
+
+    <div class="surface stack">
+      <div style="display:flex;justify-content:space-between;align-items:center">
+        <span class="kicker">TV Music &amp; DJ Pass</span>
+        <span class="badge mono" id="dj-holder">Host / Admin</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="dj-title" placeholder="Track title (e.g. Countdown Anthem)">
+        <input id="dj-url" placeholder="Audio URL (.mp3 / stream)">
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn-sm" id="dj-play">Play on TV</button>
+        <button type="button" class="subtle btn-sm" id="dj-pause">Pause</button>
+        <button type="button" class="danger btn-sm" id="dj-revoke">Revoke Pass</button>
+      </div>
+      <div style="display:flex;gap:8px">
+        <select id="dj-player">
+          {% for p in players %}
+            <option value="{{ p.id }}">{{ p.name }} ({{ p.team.name }})</option>
+          {% endfor %}
+        </select>
+        <button type="button" class="subtle btn-sm" id="dj-pass">Pass DJ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scoring Grid -->
   <div class="grid-auto" id="teams-grid"></div>
 </div>
+
+<div class="remote-dock">
+  <button type="button" id="dock-next">Next</button>
+  <button type="button" class="subtle" id="dock-reveal">Reveal</button>
+  <button type="button" class="subtle" id="dock-timer">Timer</button>
+  <button type="button" class="subtle" data-tv="qr">QR</button>
+</div>
+{% csrf_token %}
 {% endblock %}
 {% block script %}
 <script>
 const csrf = document.querySelector("[name=csrfmiddlewaretoken]").value;
 const toast = document.getElementById("toast");
-const statusEl = document.getElementById("status");
-let busy = false;
 
-async function postScore(fields, label) {
-  if (busy) return; busy = true;
+async function ajaxAction(payload, label = "Synced") {
   toast.textContent = "Syncing…";
-  try {
-    const r = await fetch(location.pathname, {
-      method: "POST",
-      headers: { "X-CSRFToken": csrf, "X-Mode": "score" },
-      body: new URLSearchParams(fields)
-    });
-    const data = await r.json();
-    if (data.teams) renderTeams(data.teams);
-    toast.textContent = label + " · Synced";
-  } catch { toast.textContent = "Connection error"; }
-  busy = false;
+  const r = await fetch(location.pathname, {
+    method: "POST",
+    headers: { "X-CSRFToken": csrf, "X-Mode": "ajax" },
+    body: new URLSearchParams(payload)
+  });
+  const d = await r.json();
+  if (d.card) {
+    document.getElementById("card-text").textContent = d.card.text;
+    document.getElementById("card-answer").textContent = d.card.answer ? "Answer: " + d.card.answer : "";
+  }
+  if (d.state) applyState(d.state);
+  toast.textContent = label + " ✓";
 }
 
-document.querySelectorAll("[data-s]").forEach(b => {
-  b.onclick = () => postScore({ points: 0, sound: b.dataset.s }, b.textContent.trim());
+document.querySelectorAll("[data-game]").forEach(b => b.onclick = () => ajaxAction({ game_id: b.dataset.game }, b.textContent.trim()));
+document.querySelectorAll("[data-tv]").forEach(b => b.onclick = () => ajaxAction({ action: "tv_mode", mode: b.dataset.tv }, "TV → " + b.dataset.tv));
+document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => ajaxAction({ action: "score", points: 0, sound: b.dataset.s }, b.textContent.trim()));
+
+const nextCard = () => ajaxAction({ action: "next" }, "Next card");
+document.getElementById("btn-next").onclick = nextCard;
+document.getElementById("dock-next").onclick = nextCard;
+document.getElementById("btn-reveal").onclick = () => ajaxAction({ action: "answer" }, "Revealed");
+document.getElementById("dock-reveal").onclick = () => ajaxAction({ action: "answer" }, "Revealed");
+document.getElementById("btn-timer").onclick = () => ajaxAction({ action: "timer" }, "Timer started");
+document.getElementById("dock-timer").onclick = () => ajaxAction({ action: "timer" }, "Timer started");
+document.getElementById("btn-clear").onclick = () => ajaxAction({ action: "clear_stage" }, "Stage cleared");
+document.getElementById("btn-reuse").onclick = () => ajaxAction({ action: "reuse" }, "Deck reset");
+
+document.getElementById("dj-play").onclick = () => ajaxAction({
+  action: "dj_play",
+  title: document.getElementById("dj-title").value,
+  url: document.getElementById("dj-url").value
+}, "DJ playing");
+document.getElementById("dj-pause").onclick = () => ajaxAction({ action: "dj_pause" }, "DJ paused");
+document.getElementById("dj-revoke").onclick = () => ajaxAction({ action: "dj_revoke" }, "Pass revoked");
+document.getElementById("dj-pass").onclick = () => ajaxAction({
+  action: "dj_pass",
+  player_id: document.getElementById("dj-player").value
+}, "DJ pass sent");
+
+// Mobile Swipe Gesture on Card Box
+const box = document.getElementById("card-box");
+let startX = 0, dx = 0;
+box.addEventListener("touchstart", e => { startX = e.touches[0].clientX; box.classList.add("swiping"); }, { passive: true });
+box.addEventListener("touchmove", e => {
+  dx = e.touches[0].clientX - startX;
+  box.style.transform = `translateX(${dx * 0.45}px) rotate(${dx * 0.02}deg)`;
+}, { passive: true });
+box.addEventListener("touchend", () => {
+  box.classList.remove("swiping");
+  box.style.transform = "";
+  if (Math.abs(dx) > 70) nextCard();
+  dx = 0;
 });
 
 function renderTeams(list) {
   const grid = document.getElementById("teams-grid");
-  const sorted = [...list].sort((a, b) => a.name.localeCompare(b.name));
+  const sorted = [...(list || [])].sort((a, b) => a.name.localeCompare(b.name));
   grid.replaceChildren(...sorted.map(t => {
     const card = document.createElement("div");
     card.className = "surface stack";
     card.style.borderLeft = `4px solid ${t.color}`;
-
     const top = document.createElement("div");
     top.style.cssText = "display:flex;justify-content:space-between;align-items:baseline";
-    const name = document.createElement("h2"); name.textContent = t.name;
-    const score = document.createElement("span"); score.className = "mono"; score.style.cssText = "font-size:1.8rem;font-weight:700"; score.textContent = t.score;
-    top.append(name, score);
-
+    top.innerHTML = `<h2>${t.name}</h2><span class="mono" style="font-size:1.7rem;font-weight:700">${t.score}</span>`;
     const btns = document.createElement("div");
     btns.style.cssText = "display:grid;grid-template-columns:repeat(3,1fr);gap:6px";
     [10, 5, 2, -2, -5, -10].forEach(p => {
@@ -119,20 +209,29 @@ function renderTeams(list) {
       b.type = "button";
       b.className = p > 0 ? "subtle btn-sm" : "danger btn-sm";
       b.textContent = (p > 0 ? "+" : "") + p;
-      b.onclick = () => postScore({ team: t.id, points: p, sound: p > 0 ? "correct" : "wrong" }, `${t.name} ${b.textContent}`);
+      b.onclick = () => ajaxAction({ action: "score", team: t.id, points: p, sound: p > 0 ? "correct" : "wrong" }, `${t.name} ${b.textContent}`);
       btns.append(b);
     });
-
     card.append(top, btns);
     return card;
   }));
 }
 
+function applyState(d) {
+  if (d.teams) renderTeams(d.teams);
+  if (d.tv_mode) document.getElementById("tv-mode-label").textContent = "MODE: " + d.tv_mode.toUpperCase();
+  if (d.dj) {
+    const h = document.getElementById("dj-holder");
+    h.textContent = `${d.dj.holder_name} · ${d.dj.playing ? "PLAYING" : "IDLE"}`;
+    h.style.setProperty("--c", d.dj.team_color || "#38bdf8");
+  }
+}
+
 function connect() {
   const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/");
-  ws.onopen = () => { statusEl.textContent = "LIVE"; statusEl.style.color = "var(--ok)"; };
-  ws.onmessage = e => { const d = JSON.parse(e.data); if (d.teams) renderTeams(d.teams); };
-  ws.onclose = () => { statusEl.textContent = "RECONNECTING"; statusEl.style.color = "var(--warn)"; setTimeout(connect, 2000); };
+  ws.onopen = () => { const s = document.getElementById("status"); s.textContent = "LIVE"; s.style.color = "var(--ok)"; };
+  ws.onmessage = e => applyState(JSON.parse(e.data));
+  ws.onclose = () => setTimeout(connect, 2000);
 }
 connect();
 </script>
