@@ -128,11 +128,25 @@ def export(request):
     def row(*cells):  # stop guest text running as a spreadsheet formula
         out.writerow(["'" + c if isinstance(c, str) and c[:1] in "=+-@" else c for c in cells])
 
-    row("FINAL SCORES"); [row(t.name, t.score) for t in Team.objects.order_by("-score")]
-    row(); row("GUESTS", "TEAM"); [row(p.name, p.team.name) for p in Player.objects.select_related("team").order_by("team__name", "name")]
-    row(); row("AWARDS", "WINNER", "VOTES"); [row(a["title"], " & ".join(a["names"]), a["votes"]) for a in live.awards()]
-    row(); row("SCORE HISTORY"); [row(e.team.name, e.points, e.game) for e in ScoreEvent.objects.select_related("team").order_by("id")]
-    row(); row("WISHES"); [row(w.player.name, w.text) for w in Wish.objects.filter(approved=True).select_related("player")]
+    row("FINAL SCORES")
+    for t in Team.objects.order_by("-score"):
+        row(t.name, t.score)
+    row()
+    row("GUESTS", "TEAM")
+    for p in Player.objects.select_related("team").order_by("team__name", "name"):
+        row(p.name, p.team.name)
+    row()
+    row("AWARDS", "WINNER", "VOTES")
+    for a in live.awards():
+        row(a["title"], " & ".join(a["names"]), a["votes"])
+    row()
+    row("SCORE HISTORY")
+    for e in ScoreEvent.objects.select_related("team").order_by("id"):
+        row(e.team.name, e.points, e.game)
+    row()
+    row("WISHES")
+    for w in Wish.objects.filter(approved=True).select_related("player"):
+        row(w.player.name, w.text)
     return response
 
 
@@ -261,6 +275,12 @@ def console(request):
                          "card": {"text": card.text, "answer": card.answer} if card else None})
 
 
+def _clear_stage():
+    for key in ["card", "stage", "timer"]:
+        live.put(key, None)
+    live.put("mode", "board")
+
+
 @staff_member_required
 def panel(request):
     if request.method == "POST":
@@ -281,23 +301,47 @@ def panel(request):
                 live.put(key, None)
             live.put("stage", None)
             live.put("mode", "board")
+        elif action == "clear_message":
+            live.put("message", "")
         elif action == "clear_guests":
             Player.objects.all().delete()
         elif action == "move":
             Player.objects.filter(id=p.get("player")).update(team=get_object_or_404(Team, id=p.get("team")))
         elif action == "remove":
             Player.objects.filter(id=p.get("player")).delete()
+        elif action == "add_team":
+            name = p.get("name", "").strip()[:30]
+            if name and not Team.objects.filter(name=name).exists():
+                Team.objects.create(name=name, color=p.get("color", "#38bdf8")[:7])
         elif action == "team":
             name = p.get("name", "").strip()[:30]
             if name and not Team.objects.filter(name=name).exclude(id=p.get("team")).exists():
                 Team.objects.filter(id=p.get("team")).update(name=name, color=p.get("color", "#38bdf8")[:7])
+        elif action == "delete_team":
+            team = get_object_or_404(Team, id=p.get("team"))
+            others = list(Team.objects.exclude(id=team.id))
+            guests = list(team.players.all())
+            if others or not guests:
+                for i, player in enumerate(guests):
+                    player.team = others[i % len(others)]
+                    player.save(update_fields=["team"])
+                team.delete()
+                live.put("buzz", None)
+                live.put("pick", None)
         elif action == "add_game":
             name = p.get("name", "").strip()[:50]
             if name:
                 Game.objects.get_or_create(name=name, defaults={
                     "duration": int(p.get("duration") or 30), "secret": "secret" in p,
                     "order": Game.objects.count() + 1})
+        elif action == "edit_game":
+            name = p.get("name", "").strip()[:50]
+            if name and not Game.objects.filter(name=name).exclude(id=p.get("game")).exists():
+                Game.objects.filter(id=p.get("game")).update(
+                    name=name, duration=int(p.get("duration") or 30), secret="secret" in p)
         elif action == "delete_game":
+            if Card.objects.filter(game_id=p.get("game"), id=live.get("card")).exists():
+                _clear_stage()
             Game.objects.filter(id=p.get("game")).delete()
         elif action == "add_cards":
             game = get_object_or_404(Game, id=p.get("game"))
@@ -305,15 +349,27 @@ def panel(request):
                 text, _, answer = line.partition("|")
                 if text.strip():
                     Card.objects.create(game=game, text=text.strip()[:240], answer=answer.strip()[:240])
+        elif action == "edit_card":
+            text = p.get("text", "").strip()[:240]
+            if text:
+                Card.objects.filter(id=p.get("card")).update(text=text, answer=p.get("answer", "").strip()[:240])
+        elif action == "delete_card":
+            if str(live.get("card")) == p.get("card"):
+                _clear_stage()
+            Card.objects.filter(id=p.get("card")).delete()
         elif action == "reset_deck":
-            Card.objects.filter(game_id=p.get("game")).update(used=False)
+            cards = Card.objects.filter(game_id=p.get("game"))
+            cards.update(used=False)
+            if cards.filter(id=live.get("card")).exists():
+                _clear_stage()
         live.broadcast()
         return redirect("panel")
 
     return render(request, "entry/panel.html", {
         "teams": Team.objects.prefetch_related("players").order_by("name"),
         "players": Player.objects.select_related("team").order_by("name"),
-        "games": Game.objects.annotate(total=Count("cards"), left=Count("cards", filter=Q(cards__used=False))),
+        "games": Game.objects.prefetch_related("cards").annotate(
+            total=Count("cards"), left=Count("cards", filter=Q(cards__used=False))).order_by("order", "name"),
     })
 
 
